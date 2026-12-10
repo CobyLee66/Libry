@@ -69,7 +69,8 @@
      其余写操作（登录/改密/账户管理等）离线时直接报错不入队 */
   const OUTBOX_PATHS = ['/api/state/', '/api/marks', '/api/bookmarks', '/api/visibility', '/api/deletions'];
   /* LWW 写端点：离线回放时注入原始动作时间 updated_at（服务端参与跨端 LWW 比较） */
-  const LWW_PATHS = ['/api/state/progress', '/api/marks', '/api/bookmarks', '/api/visibility'];
+  const LWW_PATHS = ['/api/state/read', '/api/state/unread', '/api/state/progress',
+    '/api/marks', '/api/bookmarks', '/api/visibility'];
 
   let _vm = null;          // api() 向 Vue 实例同步离线状态用
   let _currentUser = '';   // 离线写队列的归属账户（登录后由 afterSessionKnown 写入）
@@ -118,14 +119,22 @@
       if (_vm) _vm.offline = true;
       if (method !== 'GET' && rawBody !== null
           && OUTBOX_PATHS.some((p) => path.startsWith(p)) && window.LibryOffline) {
-        await LibryOffline.enqueueWrite({
+        const result = await LibryOffline.queueWrite({
           url: path, method, body: rawBody,
           ts: new Date().toISOString(), user: _currentUser,
         });
-        if (_vm) _vm.outboxCount = await LibryOffline.outboxCount(_currentUser);
-        throw new Error(LibryI18n.t('err.offlineQueued'));
+        if (_vm) {
+          _vm.offline = true;
+          _vm.outboxCount = await LibryOffline.outboxCount(_currentUser);
+        }
+        // 与在线成功响应同构：调用方照常更新 Vue 状态，本地缓存也已持久化。
+        res = new Response(JSON.stringify(result.body), {
+          status: result.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      } else {
+        throw offlineError();
       }
-      throw offlineError();
     }
     if (res.status === 401) {
       location.hash = '#/login';
@@ -236,6 +245,7 @@
         _gsim: null, _gdraw: null, _gt: null, _glocated: '',
         _debounce: null, _lastScrollY: 0,
         _progTimer: null, _pendingProg: null,  // 阅读进度上报：防抖定时器 + 待上报负载
+        _outboxSync: null,        // 登录/在线事件并发触发时共用同一次队列交接与回放
       };
     },
     computed: {
@@ -312,6 +322,11 @@
       window.addEventListener('online', () => this.onConnectivityChange(true));
       window.addEventListener('offline', () => this.onConnectivityChange(false));
       if (!navigator.onLine) this.offline = true;
+      window.addEventListener('libry-outbox-change', async () => {
+        if (window.LibryOffline) {
+          this.outboxCount = await LibryOffline.outboxCount(_currentUser).catch(() => this.outboxCount);
+        }
+      });
       if (window.LibryOffline) LibryOffline.outboxCount().then((n) => { this.outboxCount = n; });
       // 阅读页滚动方向决定顶栏按钮行收起/展开（仅窄屏有视觉效果）
       window.addEventListener('scroll', this.onDocScroll, { passive: true });
@@ -432,7 +447,10 @@
         if (!window.LibryOffline) return;
         await LibryOffline.setCurrentUser(this.user.name);
         this.outboxCount = await LibryOffline.outboxCount(_currentUser);
-        if (navigator.onLine && this.outboxCount) await this.flushOutbox();
+        // 本地壳模式没有服务器会话，不能在这里回放（fetch 会再次落到垫片）；
+        // 等进入服务器 origin 的在线应用后，先导入壳队列再统一回放。
+        if (navigator.onLine && !window.__libryLocalMode
+            && (this.outboxCount || this.shellHome)) await this.flushOutbox();
       },
 
       async doLogin() {
@@ -561,13 +579,13 @@
           this.total = data.total;
           this.counts = data.counts;
         } catch (e) {
-          // 离线兜底：SW 缓存未命中时用离线库渲染可浏览列表（无已读状态/摘要，
-          // 筛选支持 q/type/visibility/tags 与排序；counts 以总数近似，标签页徽标不展示）
-          const rows = await this.offlineListRows(e);
-          if (rows) {
-            this.items = rows;
-            this.total = rows.length;
-            this.counts = { all: rows.length, new: 0, unread: 0, read: 0 };
+          // 离线兜底：正文 payload 的 meta 含最后同步及本地修改后的已读/收藏/可见性；
+          // 筛选、状态统计、排序与分页均在本地完成。
+          const offline = await this.offlineListRows(e);
+          if (offline) {
+            this.items = offline.items;
+            this.total = offline.total;
+            this.counts = offline.counts;
           }
         } finally {
           this.loading = false;
@@ -584,19 +602,32 @@
         try { saved = await LibryOffline.listDocs(user); } catch (e) { return null; }
         const f = this.filters;
         const q = (f.q || '').toLowerCase();
-        const docs = saved.map((r) => ({ file: r.file, ...((r.payload && r.payload.meta) || {}) }))
+        const filtered = saved.map((r) => ({ file: r.file, ...((r.payload && r.payload.meta) || {}) }))
           .filter((d) => {
             if (f.type && d.type !== f.type) return false;
             if (f.visibility && d.visibility !== f.visibility) return false;
             if (f.tags.length && !f.tags.every((tg) => (d.tags || []).includes(tg))) return false;
-            if (q && !((d.title || '').toLowerCase().includes(q))) return false;
+            if (f.date_from && (!d.created || d.created < f.date_from)) return false;
+            if (f.date_to && (!d.created || d.created > f.date_to)) return false;
+            if (q && !((d.title || '').toLowerCase().includes(q)
+              || String(d.summary || '').toLowerCase().includes(q))) return false;
             return true;
           });
+        const read = filtered.filter((d) => d.read).length;
+        const counts = {
+          all: filtered.length,
+          new: filtered.filter((d) => d.is_new).length,
+          unread: filtered.length - read,
+          read,
+        };
+        const docs = filtered.filter((d) => f.status === 'read' ? d.read
+          : f.status === 'unread' ? !d.read : f.status === 'new' ? d.is_new : true);
         const key = f.sort === 'updated' ? 'updated' : f.sort === 'title' ? 'title' : 'created';
         docs.sort((a, b) => key === 'title'
           ? String(a.title || a.file).localeCompare(String(b.title || b.file), 'zh')
           : String(b[key] || '').localeCompare(String(a[key] || '')));
-        return docs;
+        const start = (this.page - 1) * this.pageSize;
+        return { items: docs.slice(start, start + this.pageSize), total: docs.length, counts };
       },
 
       loadMore() {
@@ -832,6 +863,18 @@
             return;
           }
         }
+        if (!window.__libryLocalMode && (!navigator.onLine || this.offline)
+            && this.doc && this.doc.meta && !this.doc.meta.read && window.LibryOffline) {
+          // SW 离线回放没有服务端的「打开即已读」副作用，在页面侧补齐并持久化。
+          try {
+            await LibryOffline.queueWrite({
+              url: '/api/state/read', method: 'POST', body: { files: [file] },
+              ts: new Date().toISOString(), user: _currentUser,
+            });
+            this.doc.meta.read = true;
+            this.doc.meta.is_new = false;
+          } catch (e) { /* 本地队列不可用不阻断正文阅读 */ }
+        }
         this.$nextTick(() => {
           const p = this.doc && this.doc.progress;
           if (p && (p.pct > 0 || p.scroll > 0)) {
@@ -905,9 +948,9 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(p),
         }).catch(async () => {
-          // 离线：入离线写队列（同 URL 待回放条目合并为最新，与服务端 LWW 语义一致）
+          // 离线：本地正文/快照同步更新，队列按文档合并为最新进度
           if (window.LibryOffline) {
-            await LibryOffline.enqueueWrite({
+            await LibryOffline.queueWrite({
               url: '/api/state/progress', method: 'POST',
               body: p, ts: new Date().toISOString(), user: _currentUser,
             });
@@ -940,7 +983,7 @@
         try {
           await api('/api/state/unread', { method: 'POST', body: { files: [this.doc.meta.file] } });
         } catch (e) {
-          // 离线时该写操作已入 outbox（提示「已暂存」）；其余失败也照常返回列表
+          // 离线写已成功落入 outbox 和本地缓存；其他失败也照常返回列表
           alert(e.message);
         }
         this.backToList();
@@ -957,7 +1000,7 @@
           this.counts.read = Math.max(0, this.counts.read + delta);
           this.counts.unread = Math.max(0, this.counts.unread - delta);
         } catch (e) {
-          // 静默会表现为「点了没反应」（本地模式只读等场景需要可见反馈）
+          // 非离线失败必须可见；离线成功路径已在本地生效，不进入此分支
           if (e && e.message && e.message !== 'unauthorized') this.showToast(e.message);
         }
       },
@@ -1243,6 +1286,7 @@
       async downloadOffline() {
         if (!window.LibryOffline) return;
         const v = this.offlineView;
+        let snapshot = await LibryOffline.getSnapshot(this.user.name).catch(() => null);
         v.busy = true; v.error = ''; v.lastFailed = [];
         v.progress = { done: 0, total: 0 };
         try {
@@ -1252,6 +1296,8 @@
             onAsset: (path, dataURL) => LibryOffline.saveAsset(this.user.name, path, dataURL),
           });
           v.lastFailed = r.failed || [];
+          snapshot = await this.fetchStateSnapshot() || snapshot;
+          if (snapshot) await LibryOffline.saveSnapshot(this.user.name, snapshot);
           this.showToast(this.t('offline.done', { n: r.downloaded, removed: r.removed }));
         } catch (e) {
           v.error = LibryI18n.has('offlineErr.' + e.message)
@@ -1261,7 +1307,7 @@
           await this.loadOfflinePage();
           // 镜像到壳内离线阅读器（仅壳环境；浏览器无壳自动跳过；失败静默——下次下载按 ack 增量补齐）
           await this.mirrorToShell(this.user.name,
-            (done, total) => { v.mirror = { done, total }; });
+            (done, total) => { v.mirror = { done, total }; }, snapshot);
           v.mirror = null;
         }
       },
@@ -1313,7 +1359,7 @@
                   new Promise((res) => setTimeout(() => res(null), 10000)),
                 ]);
                 if (!d) break;
-                if (d.type === 'libry-bridge-done-ok') break;
+                if (d.type === 'libry-bridge-done-ok' || d.type === 'libry-mirror-done-ok') break;
                 if (d.type === 'libry-mirror-error') {
                   console.warn('[libry-mirror] 桥内部分写入失败：', d.message);
                 }
@@ -1326,7 +1372,7 @@
         });
       },
 
-      async mirrorToShell(user, onProgress) {
+      async mirrorToShell(user, onProgress, snapshot) {
         return this._withShellBridge(async (bridge) => {
           const docs = await LibryOffline.listDocs(user);
           const manifest = await LibryOffline.getManifest(user);
@@ -1352,14 +1398,42 @@
             await new Promise((res) => setTimeout(res, 0));  // 让出主线程，避免长任务卡 UI
           }
           bridge.send({ type: 'libry-mirror-manifest', user, manifest });
-          // 状态快照：本地模式垫片应答 /api/* 的数据源（列表/收藏/书签/统计）。
-          // 需要在线抓取；失败置 null（垫片退化为仅文档能力，下次镜像重试）
-          const snapshot = await this.fetchStateSnapshot();
+          // 状态快照在下载成功后抓取并同时保存到服务器/壳两个 origin；
+          // 抓取失败时沿用上一份，不用 null 覆盖仍可用的本地状态。
           bridge.send({ type: 'libry-mirror-snapshot', user, snapshot });
           bridge.send({ type: 'libry-mirror-current-user', user });
           // 对账基准 = 本地离线库全量（未变化的存量文档虽未重发，也不得被桥删掉）
           bridge.send({ type: 'libry-mirror-done', keep: docs.map((r) => r.file) });
         });
+      },
+
+      async importShellOutbox(user) {
+        if (!this.shellHome || window.__libryLocalMode) return false;
+        return this._withShellBridge(async (bridge) => {
+          bridge.send({ type: 'libry-mirror-hello', user });
+          let ack;
+          for (;;) {
+            const d = await bridge.nextMessage();
+            if (d && d.type === 'libry-mirror-ack') { ack = d; break; }
+          }
+          if (!ack.outbox) {
+            // 旧壳没有离线写队列，直接结束；其镜像功能保持兼容。
+            bridge.send({ type: 'libry-mirror-done' });
+            return;
+          }
+          bridge.send({ type: 'libry-outbox-pull' });
+          let batch;
+          for (;;) {
+            const d = await bridge.nextMessage();
+            if (d && d.type === 'libry-outbox-batch') { batch = d; break; }
+          }
+          const items = batch.items || [];
+          // 先写入服务器 origin 的 IndexedDB，再 ack 删除壳内副本。
+          // 中途崩溃只会重传，op_id 保证交接期间不会生成重复队列项。
+          await LibryOffline.importOutbox(user, items);
+          bridge.send({ type: 'libry-outbox-ack', ids: items.map((item) => item.id) });
+          bridge.send({ type: 'libry-mirror-done' });
+        }, 20000);
       },
 
       async mirrorClearShell(user) {
@@ -1459,16 +1533,29 @@
 
       async onConnectivityChange(isOnline) {
         this.offline = !isOnline;
-        if (isOnline) await this.flushOutbox();
+        if (isOnline && !window.__libryLocalMode) await this.flushOutbox();
       },
 
-      async flushOutbox() {
-        if (!window.LibryOffline) return;
+      flushOutbox() {
+        if (!window.LibryOffline) return Promise.resolve();
+        if (this._outboxSync) return this._outboxSync;
+        this._outboxSync = this._replayOutbox().finally(() => { this._outboxSync = null; });
+        return this._outboxSync;
+      },
+
+      async _replayOutbox() {
         try {
+          if (window.__libryLocalMode) {
+            this.outboxCount = await LibryOffline.outboxCount(_currentUser);
+            return;
+          }
           if (!_currentUser) {
             this.outboxCount = await LibryOffline.outboxCount();
             return;  // 未登录不回放（回放需要会话）
           }
+          if (this.shellHome) await this.importShellOutbox(_currentUser);
+          this.outboxCount = await LibryOffline.outboxCount(_currentUser);
+          if (!this.outboxCount) return;
           const r = await LibryOffline.replayOutbox(_currentUser, (item) => {
             const body = this.replayBody(item);
             return fetch(item.url, {
@@ -1484,7 +1571,7 @@
           } else if (r.replayed) {
             this.showToast(this.t('offline.synced', { n: r.replayed }));
           }
-        } catch (e) { /* 本地队列读取失败（如 DB 升级阻塞）：留待下次在线事件重试 */ }
+        } catch (e) { /* 本地队列读取/交接失败：保留队列，下次在线或登录重试 */ }
       },
 
       replayBody(item) {

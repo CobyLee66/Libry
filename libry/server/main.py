@@ -521,20 +521,20 @@ async def _files_body(request: Request, user: str):
     if not isinstance(files, list):
         raise HTTPException(status_code=400, detail="files_not_list")
     valid = {d["file"] for d in get_docs()["docs"] if can_see(user, d)}
-    return [f for f in files if f in valid]
+    return [f for f in files if f in valid], coerce_updated_at(body.get("updated_at"))
 
 
 @app.post("/api/state/read")
 async def mark_read(request: Request, user: str = Depends(require_session)):
-    files = await _files_body(request, user)
-    state.mark_read(user, files)
+    files, updated_at = await _files_body(request, user)
+    state.mark_read(user, files, updated_at=updated_at)
     return {"ok": True, "count": len(files)}
 
 
 @app.post("/api/state/unread")
 async def mark_unread(request: Request, user: str = Depends(require_session)):
-    files = await _files_body(request, user)
-    state.mark_unread(user, files)
+    files, updated_at = await _files_body(request, user)
+    state.mark_unread(user, files, updated_at=updated_at)
     return {"ok": True, "count": len(files)}
 
 

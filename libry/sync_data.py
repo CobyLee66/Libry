@@ -3,7 +3,7 @@
 
 同步范围（仅这五个文件，绝不触碰代码/文档）：
   <data>/users.json       账户（bcrypt 哈希 + 墓碑）
-  <data>/state.json       已读/新增水位 + 阅读进度（progress）+ 手动书签（marks）
+  <data>/state.json       已读/未读墓碑、新增水位 + 阅读进度（progress）+ 手动书签（marks）
   <data>/bookmarks.json   收藏夹（updated_at + 墓碑）
   <data>/visibility.json  文档个人/共享可见性覆盖（updated_at LWW）
   <data>/deletions.json   待删除标记（marked_at/deleted/purged LWW）
@@ -143,8 +143,8 @@ def _merge_pos_map(lhs, rhs):
 
 
 def merge_state(local, remote):
-    """state.json：read 单调并集（取更晚时间戳），水位取最大；
-    progress per-file LWW(updated_at)；marks per-file LWW(updated_at/deleted) 保留墓碑。"""
+    """state.json：read/unread 分别取逐文件最新时间戳（有效状态由两者比较决定），
+    水位取最大；progress per-file LWW(updated_at)；marks per-file LWW(updated_at/deleted) 保留墓碑。"""
     lu = (local or {}).get("users") or {}
     ru = (remote or {}).get("users") or {}
     out = {}
@@ -152,17 +152,28 @@ def merge_state(local, remote):
         lhs = lu.get(name) or {}
         rhs = ru.get(name) or {}
         lr, rr = lhs.get("read") or {}, rhs.get("read") or {}
-        mread = {}
+        merged_read = {}
+        merged_unread = {}
         for f in set(lr) | set(rr):
             a, b = lr.get(f), rr.get(f)
             if a is None:
-                mread[f] = b
+                merged_read[f] = b
             elif b is None:
-                mread[f] = a
+                merged_read[f] = a
             else:
-                mread[f] = a if _cmp_ts(a, b) > 0 else b
+                merged_read[f] = a if _cmp_ts(a, b) > 0 else b
+        lur, rur = lhs.get("unread") or {}, rhs.get("unread") or {}
+        for f in set(lur) | set(rur):
+            a, b = lur.get(f), rur.get(f)
+            if a is None:
+                merged_unread[f] = b
+            elif b is None:
+                merged_unread[f] = a
+            else:
+                merged_unread[f] = a if _cmp_ts(a, b) > 0 else b
         out[name] = {
-            "read": mread,
+            "read": merged_read,
+            "unread": merged_unread,
             "new_since": _max_ts(lhs.get("new_since"), rhs.get("new_since")),
             "pending_since": _max_ts(lhs.get("pending_since"), rhs.get("pending_since")),
             "progress": _merge_pos_map(lhs.get("progress"), rhs.get("progress")),

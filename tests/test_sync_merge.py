@@ -32,6 +32,31 @@ def test_merge_state_read_union_and_watermark_max():
     assert out["new_since"] == "2026-01-05T00:00:00+00:00"       # 水位取最大
 
 
+def test_merge_state_read_unread_tombstone_lww():
+    local = {"users": {"a": {
+        "read": {"f1": "2026-01-01T00:00:00+00:00"},
+        "unread": {"f1": "2026-01-03T00:00:00+00:00"},
+    }, "b": {
+        "read": {"f2": "2026-01-02T00:00:00+00:00"},
+    }}}
+    remote = {"users": {"a": {
+        "read": {"f1": "2026-01-02T00:00:00+00:00"},
+        "unread": {"f1": "2026-01-01T12:00:00+00:00"},
+    }}}
+    merged = merge_state(local, remote)
+    out = merged["users"]["a"]
+    assert out["read"]["f1"] == "2026-01-02T00:00:00+00:00"
+    assert out["unread"]["f1"] == "2026-01-03T00:00:00+00:00"
+    assert merged["users"]["b"]["read"]["f2"] == "2026-01-02T00:00:00+00:00"
+    assert merged == merge_state(remote, local)
+
+    newer_read = {"users": {"a": {
+        "read": {"f1": "2026-01-04T00:00:00+00:00"}}}}
+    out2 = merge_state(merged, newer_read)["users"]["a"]
+    assert out2["read"]["f1"] == "2026-01-04T00:00:00+00:00"
+    assert out2["unread"]["f1"] == "2026-01-03T00:00:00+00:00"
+
+
 def test_merge_state_progress_lww():
     local = {"users": {"a": {"progress": {
         "f1": {"scroll": 100, "pct": 0.1, "updated_at": "2026-01-03T00:00:00+00:00"},
@@ -64,6 +89,7 @@ def test_merge_state_legacy_shape_gains_empty_maps():
                               "new_since": None, "pending_since": None}}}
     out = merge_state(legacy, None)["users"]["a"]
     assert out["read"]["f1"] == "2026-01-01T00:00:00+00:00"
+    assert out["unread"] == {}
     assert out["progress"] == {} and out["marks"] == {}
     # 幂等
     once = merge_state(legacy, None)

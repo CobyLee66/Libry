@@ -5,6 +5,7 @@ state.json 结构：
   "users": {
     "admin": {
       "read": {"wiki/concepts/xxx.md": "2026-08-15T07:00:00+00:00", ...},
+      "unread": {"wiki/concepts/yyy.md": "2026-08-16T07:00:00+00:00", ...}, // 未读墓碑
       "new_since": "2026-08-15T07:00:00+00:00",   // “新增”水位线
       "pending_since": "2026-08-15T08:00:00+00:00", // 本次登录时间，ack 后推进 new_since
       "progress": {"wiki/concepts/xxx.md": {"scroll": 1234, "pct": 0.42,
@@ -16,10 +17,10 @@ state.json 结构：
 }
 
 旧版单用户格式（顶层 read/new_since/pending_since）自动迁移到 admin 账户下；
-旧版缺少 progress/marks 键的文件读取时按空表兼容。
+旧版缺少 unread/progress/marks 键的文件读取时按空表兼容。
 
 语义：
-- 未读 = 不在该账户 read 集合中
+- read/unread 按 file 保留各自最新时间戳，read 较新为已读，否则为未读（平局取未读）
 - 新增 = created 日期 > 该账户 new_since 日期 且未读
 - 首次登录时将 new_since 初始化为当时时间，之后固定不再推进；
   文章只有标记已读后才移出新增列表（ack_new 接口保留但前端已不再调用）
@@ -48,7 +49,7 @@ def _now() -> str:
 
 
 def _empty_user() -> dict:
-    return {"read": {}, "new_since": None, "pending_since": None,
+    return {"read": {}, "unread": {}, "new_since": None, "pending_since": None,
             "progress": {}, "marks": {}}
 
 
@@ -82,6 +83,7 @@ class StateStore:
             if isinstance(u, dict):
                 entry = _empty_user()
                 entry["read"] = dict(u.get("read") or {})
+                entry["unread"] = dict(u.get("unread") or {})
                 entry["new_since"] = u.get("new_since")
                 entry["pending_since"] = u.get("pending_since")
                 for key in ("progress", "marks"):
@@ -129,10 +131,8 @@ class StateStore:
     def reload(self):
         """重读磁盘（跨端同步后由 /api/sync-data/reload 触发）。
 
-        有未落盘的本地改动时，按 file 级 LWW 合并进刚读到的磁盘数据并立即
-        回写——防抖窗口内的已读标记不会被跨端同步覆盖，也不会因进程重启丢失。
-        已知取舍：窗口内的 mark_unread 遇到并发跨端合并可能被旧记录复活
-        （再次标记即自愈）。
+        有未落盘的本地改动时，read/unread/progress 按 file 级 LWW 合并进刚读到的
+        磁盘数据并立即回写，防抖窗口内的操作不会被跨端同步覆盖或因进程重启丢失。
         """
         with self._lock:
             if self._timer:
@@ -142,15 +142,16 @@ class StateStore:
             if self._dirty:
                 for name, u in self._users.items():
                     du = disk_users.setdefault(name, _empty_user())
-                    for f, ts in u["read"].items():
-                        old = du["read"].get(f)
-                        if not old or ts > old:
-                            du["read"][f] = ts
+                    for key in ("read", "unread"):
+                        for f, ts in u[key].items():
+                            old = du[key].get(f)
+                            if not old or ts > old:
+                                du[key][f] = ts
                     for key in ("new_since", "pending_since"):
                         if u[key] and (not du.get(key) or u[key] > du[key]):
                             du[key] = u[key]
                     # 防抖窗口内的进度按 file 级 LWW 合入；窗口内被清除的进度
-                    # 遇到并发同步的旧条目可能复活（再次滚动即自愈，同 mark_unread）
+                    # 遇到并发同步的旧条目可能复活（再次滚动即自愈）
                     for f, p in u["progress"].items():
                         old = du["progress"].get(f)
                         if not old or (p.get("updated_at") or "") > (old.get("updated_at") or ""):
@@ -160,29 +161,38 @@ class StateStore:
                 self._save()
             self._dirty = False
 
+    def read_map(self, username: str) -> dict:
+        """file → 有效已读时间戳；较新的 unread 墓碑使旧 read 记录失效。"""
+        with self._lock:
+            u = self._user(username)
+            return {f: ts for f, ts in u["read"].items()
+                    if not u["unread"].get(f) or ts > u["unread"][f]}
+
     def read_set(self, username: str) -> set:
         with self._lock:
-            return set(self._user(username)["read"].keys())
+            u = self._user(username)
+            return {f for f, ts in u["read"].items()
+                    if not u["unread"].get(f) or ts > u["unread"][f]}
 
-    def read_map(self, username: str) -> dict:
-        """file → 已读时间戳 的拷贝，供已读列表按时间排序。"""
+    def mark_read(self, username: str, files, updated_at: str | None = None):
         with self._lock:
-            return dict(self._user(username)["read"])
-
-    def mark_read(self, username: str, files):
-        with self._lock:
-            ts = _now()
-            read = self._user(username)["read"]
+            ts = updated_at or _now()
+            u = self._user(username)
             for f in files:
-                read[f] = ts
+                # 同一服务器上的在线写与离线回放也按动作时间 LWW，旧操作不覆盖新操作。
+                if ts >= u["read"].get(f, "") and ts >= u["unread"].get(f, ""):
+                    u["read"][f] = ts
             self._dirty = True
             self._schedule_flush()
 
-    def mark_unread(self, username: str, files):
+    def mark_unread(self, username: str, files, updated_at: str | None = None):
         with self._lock:
-            read = self._user(username)["read"]
+            ts = updated_at or _now()
+            u = self._user(username)
             for f in files:
-                read.pop(f, None)
+                if ts >= u["read"].get(f, "") and ts >= u["unread"].get(f, ""):
+                    # 保留旧 read 时间并写 unread 墓碑，跨端合并时按 file 比较两者。
+                    u["unread"][f] = ts
             self._dirty = True
             self._schedule_flush()
 

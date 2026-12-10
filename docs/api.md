@@ -29,14 +29,14 @@
 | `POST /api/state/progress` / `DELETE /api/state/progress` | 上报 / 清除阅读进度（body: `{"file", "scroll", "pct"}`；`pct>=0.98` 视为读完自动清除条目；与其他已读标记共用 30 秒防抖落盘） |
 | `POST /api/state/ack-new` | （已废弃，前端不再调用）推进「新增」水位 |
 
-**可选 `updated_at` 参数**（离线回放用）：`POST /api/state/progress`、`POST/DELETE /api/marks`、`POST/PUT/DELETE /api/bookmarks`、`POST /api/visibility` 均接受可选 `updated_at`（ISO 时间串）——离线客户端回放写操作时携带动作发生的原始时刻，服务端以它参与跨端 LWW（未来值钳制为服务器当前时间，非法/缺省回退服务器时间，不带该字段的旧客户端行为不变）。
+**可选 `updated_at` 参数**（离线回放用）：`POST /api/state/read` / `unread`、`POST /api/state/progress`、`POST/DELETE /api/marks`、`POST/PUT/DELETE /api/bookmarks`、`POST /api/visibility` 均接受可选 `updated_at`（ISO 时间串）——离线客户端回放写操作时携带动作发生的原始时刻，服务端以它参与跨端 LWW（未来值钳制为服务器当前时间，非法/缺省回退服务器时间，不带该字段的旧客户端行为不变）。
 | `POST /api/reindex` | 重建索引（session 或 `X-Sync-Secret` 二选一） |
 | `POST /api/sync` | webhook（`X-Sync-Secret` 校验 + 限速，后台跑 deploy/sync.sh，返回 202） |
 | `POST /api/sync-data` | 手动触发用户数据同步（仅管理员，后台执行返回 202） |
 | `POST /api/sync-data/reload` | 跨端同步写盘后热重载内存用户数据（`X-Sync-Secret`） |
 | `GET /api/sync-data/status` | 上次数据同步结果（`.libry/sync-status.json`） |
 
-**状态语义**（按账户）：未读 = 不在已读集合；新增 = `created` 晚于该账户首次登录水位且未读；水位在首次登录时固定、不再推进，文章只有标记已读后才移出新增列表。所有列表/统计均只含当前账户可见的文档（共享 + 自己的个人 + 管理员视角下的全部个人）。
+**状态语义**（按账户）：`state.json` 同时保留 read 时间与 unread 墓碑，同一文档较晚的一侧决定已读/未读（平局取未读），旧格式没有 `unread` 键时按空表迁移；新增 = `created` 晚于该账户首次登录水位且未读；水位在首次登录时固定、不再推进，文章只有标记已读后才移出新增列表。所有列表/统计均只含当前账户可见的文档（共享 + 自己的个人 + 管理员视角下的全部个人）。
 
 **可见性语义**：frontmatter `visibility`/`owner` 是初始状态；Web 端切换后以 `.libry/visibility.json` 运行时覆盖层为准（LWW 跨端同步）。
 

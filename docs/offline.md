@@ -30,8 +30,9 @@ Android System WebView 对**远程站点**的 Service Worker 长期不可靠（�
 - **本地模式完整 Web 应用**（`webapp/` 快照，壳资产）：构建时把 `libry/static` 整体拷入壳
   并注入 `local-mode.js` 垫片——断网冷启动经离线门户进入的就是**与在线同款的 Vue 应用**，
   垫片劫持 `window.fetch` 把 `/api/*` 改由壳库应答（列表筛选/排序/分页、正文、收藏、书签、
-  统计、正文图片 dataURL 改写）。v1 只读：除阅读进度本地生效外，其余写操作返回
-  `offline_readonly`；图谱页走空态。应用与快照随 APK 更新。
+  统计、正文图片 dataURL 改写）。已读/未读、收藏及标签、阅读进度、位置书签与可见性
+  立即更新本地快照和正文缓存，同时进入 outbox；下次进入服务器 origin 的在线应用并登录后，
+  先经桥接导入壳内队列再自动回放。图谱页走空态。应用与快照随客户端更新。
 - **轻量兜底阅读器**（`reader.html`，壳资产）：纯 JS 渲染壳库的最小实现，作为 webapp
   快照缺失时的后备入口保留。
 - **离线门户**（连接页探测失败时的包装界面）：显示壳库文档数、空库禁用离线入口，
@@ -69,7 +70,7 @@ payload 就是 `GET /api/offline/doc` 的完整 JSON（html + meta + prev/next +
 |---|---|---|
 | `docs` | `['user','file']` | `{hash, payload, size, fetched_at}`——**按账户隔离**（同设备多账户互不可见） |
 | `meta` | `'key'` | `current-user`（页面登录后写、SW 读取）、`manifest-<user>`（上次同步的服务器清单快照）、`snapshot-<user>`（本地模式垫片的状态快照：列表/收藏/书签/统计） |
-| `outbox` | 自增 `id` | `{url, method, body, ts, user}`——离线写操作，恢复在线按序回放 |
+| `outbox` | 自增 `id` | `{op_id, url, method, body, ts, user}`——离线写操作；`op_id` 用于壳与服务器 origin 之间交接去重，恢复在线按序回放 |
 | `assets` | `['user','path']` | `{dataURL, saved_at}`——站内图片的 dataURL 副本（壳内离线阅读器断网渲染用，v2） |
 
 登出清理：当前用户 `docs` + manifest 删除、`current-user` 置空、通知 SW 清空 API
@@ -91,14 +92,24 @@ payload 就是 `GET /api/offline/doc` 的完整 JSON（html + meta + prev/next +
 ## 离线写队列（outbox）与冲突语义
 
 覆盖写端点：已读/未读、阅读进度、手动书签、收藏及收藏标签、可见性、待删除标记。
-离线失败时连同**动作发生时刻**入队；恢复在线（`online` 事件 / 启动在线 / 登录后）按
-入队顺序逐条回放，**LWW 写端点回放时携带 `updated_at` = 原始动作时间**（服务端
+离线失败时连同**动作发生时刻**入队，并立即更新本地状态快照与已下载正文 payload，
+所以当前界面和下次离线冷启动都能直接看到操作结果。恢复在线（`online` 事件 / 启动在线 /
+登录后）按入队顺序逐条回放，**LWW 写端点回放时携带 `updated_at` = 原始动作时间**（服务端
 `coerce_updated_at` 校验：非法/缺省回退服务器时间，未来值钳制）。
 
+壳 origin 与服务器 origin 的 IndexedDB 相互隔离，因此壳内 outbox 多一步可靠交接：
+在线应用经 `bridge.html` 拉取当前账户的壳队列，先把条目写入服务器 origin 的 outbox，
+再 ack 删除壳内副本，最后统一回放。每条操作的 `op_id` 在交接时去重；中途断网或关闭应用
+只会造成重传，不会在交接队列中生成重复项；回放携带相同动作时间，重复请求收敛到同一状态。壳内本地模式本身不直接回放，避免写请求再次被垫片截获。
+
 这样离线变更与在线多端变更共享同一套合并语义（`sync_data.py` CRDT）：
-- `read` 单调并集；`progress`/`marks`/`bookmarks`/`visibility` per-file LWW——**动作发生晚者胜**；
+- `read`/`unread` 分别保留逐文件最新时间戳，同文件较晚一侧决定有效状态；
+  `progress`/`marks`/`bookmarks`/`visibility` per-file LWW——**动作发生晚者胜**；
 - 回放遇 401 停下等重新登录；404（目标文档已删除）出队；429/5xx 留待下轮；
-- 阅读进度是高频 LWW 写：outbox 内同 URL 条目合并为最新一条。
+- 阅读进度是高频 LWW 写：outbox 内同文档条目合并为最新一条。
+
+多机部署需同步升级所有节点：`state.json` 新增的 `unread` 墓碑键会被旧版本节点的
+合并逻辑丢弃；旧数据在新版本读取时自动按空表迁移，无需手工改文件。
 
 ## 安全边界
 
@@ -115,7 +126,8 @@ payload 就是 `GET /api/offline/doc` 的完整 JSON（html + meta + prev/next +
 - **页面侧离线兜底**（app.js）：`/api/session`、`/api/doc`、`/api/docs` 在 SW 缓存未命中
   （合成 503 `offline_not_cached`）或无 SW 网络直连失败时，应用直接回放 IndexedDB 离线库——
   会话按 `current-user` 进入离线模式、文档按已下载记录渲染（payload 与 `/api/doc` 同构）、
-  列表按已下载记录的 meta 构造（支持 q/type/visibility/tags 筛选与排序，无已读状态/摘要）。
+  列表按已下载记录的 meta 构造（支持 q/type/visibility/tags/已读状态筛选、统计、排序与分页；
+  已读/收藏等状态包含最后同步值及本地离线修改）。
   离线读路径不依赖 SW 存活；SW 正常时仍由 sw.js 的缓存回放优先接管。
 - 列表页：在线时依赖 SW 缓存的 `/api/docs` 精确 URL 命中，筛选变化后可能回退不全；
   离线时回退离线库列表（见上）。离线管理页（`#/offline`）始终直接读离线库，最可靠。

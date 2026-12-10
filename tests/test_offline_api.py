@@ -181,6 +181,39 @@ def test_write_endpoints_accept_client_updated_at(server):
     assert client.get("/api/marks").json()["marks"] == []
 
 
+def test_read_unread_replay_uses_action_timestamp(server):
+    client, m = server
+    _login(client)
+    file = "wiki/concepts/bar-concept.md"
+
+    def read_flag():
+        items = client.get("/api/docs", params={"page_size": 50}).json()["items"]
+        return next(d for d in items if d["file"] == file)["read"]
+
+    read_at = "2020-03-04T05:06:07+00:00"
+    unread_at = "2020-03-05T05:06:07+00:00"
+    assert client.post("/api/state/read", json={
+        "files": [file], "updated_at": read_at}).status_code == 200
+    assert read_flag() is True
+
+    # 较早的离线 unread 不覆盖较新的 read；较新的 unread 写墓碑后生效。
+    assert client.post("/api/state/unread", json={
+        "files": [file], "updated_at": "2020-03-03T05:06:07+00:00"}).status_code == 200
+    assert read_flag() is True
+    assert client.post("/api/state/unread", json={
+        "files": [file], "updated_at": unread_at}).status_code == 200
+    assert read_flag() is False
+
+    # 再次已读保留 unread 历史；有效状态由同 file 两侧时间戳决定。
+    assert client.post("/api/state/read", json={
+        "files": [file], "updated_at": "2020-03-06T05:06:07+00:00"}).status_code == 200
+    assert read_flag() is True
+    m.state.flush()
+    saved = m.state._parse()["admin"]
+    assert saved["read"][file] == "2020-03-06T05:06:07+00:00"
+    assert saved["unread"][file] == unread_at
+
+
 def test_coerce_updated_at_unit():
     # 缺省/非法 → 合法 ISO 的服务器当前时间
     for v in (None, "", "garbage", 12345):

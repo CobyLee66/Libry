@@ -33,7 +33,7 @@
         var rows = await LibryOffline.listDocs(user);
         rows.forEach(function (r) { have[r.file] = r.hash; });
       } catch (err) { /* 空库按无存量处理 */ }
-      post({ type: 'libry-mirror-ack', have: have });
+      post({ type: 'libry-mirror-ack', have: have, outbox: true });
       return;
     }
     if (!serverOrigin || !user) return;
@@ -51,6 +51,11 @@
         await LibryOffline.saveSnapshot(user, d.snapshot || null);
       } else if (d.type === 'libry-mirror-current-user' && d.user === user) {
         await LibryOffline.setCurrentUser(user);
+      } else if (d.type === 'libry-outbox-pull') {
+        var pending = await LibryOffline.listOutbox(user);
+        post({ type: 'libry-outbox-batch', items: pending });
+      } else if (d.type === 'libry-outbox-ack') {
+        await LibryOffline.deleteOutboxBatch(user, d.ids || []);
       } else if (d.type === 'libry-mirror-clear' && d.user === user) {
         await LibryOffline.dropDocs(user);
         await LibryOffline.dropAssets(user);
@@ -72,14 +77,17 @@
         // 先报 error 再报完成：父页面以 done-ok 为准收尾（error 仅提示不中断）
         if (lastError) post({ type: 'libry-mirror-error', message: String(lastError) });
         post({ type: 'libry-mirror-done-ok' });
+        post({ type: 'libry-bridge-done-ok' });
       }
     } catch (err) {
       lastError = (err && err.message) || String(err);
     }
   }
 
+  var messageChain = Promise.resolve();
   window.addEventListener('message', function (e) {
-    handle(e).catch(function (err) {
+    // 保留 postMessage 顺序：done/ack 必须等前一条 IDB 写完成，不能并发收尾。
+    messageChain = messageChain.then(function () { return handle(e); }).catch(function (err) {
       // 桥内错误回传父页面（静默会让父页面的握手无限等待）
       try {
         window.parent.postMessage({

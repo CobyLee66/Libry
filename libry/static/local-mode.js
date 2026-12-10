@@ -1,12 +1,11 @@
 /* Libry 本地模式垫片——客户端壳内离线打开完整 Web 应用时生效。
    壳构建把 libry/static 快照打进 ui/webapp/（相对路径资产），该脚本被构建步骤
    注入到 app.js 之前：劫持 window.fetch，把 /api/* 请求改由壳 origin 的
-   IndexedDB 镜像库（libry-offline，由 bridge.html 镜像维护）应答——
-   离线时的页面、交互与在线完全同款，数据面本地化。
+   IndexedDB 镜像库（libry-offline，由 bridge.html 镜像维护）应答。
 
-   生效条件：location.origin 含 tauri（壳内）。浏览器/服务器 origin 上本脚本
-   不激活，一切保持在线行为。v1 边界：只读——除阅读进度本地生效外，
-   其余写操作返回 offline_readonly（恢复网络后在完整应用中进行）。 */
+   生效条件：location.origin 含 tauri（壳内）。读请求从本地快照/正文应答；
+   已读、收藏、书签、进度与可见性写操作立即更新本地缓存并进入 outbox，
+   下次在线登录时由服务器 origin 的完整应用导入并回放。 */
 (function () {
   'use strict';
   if (!/tauri/i.test(location.origin)) return;
@@ -14,6 +13,10 @@
   window.__libryLocalMode = true;
 
   const state = { user: '', snapshot: null };
+  const LOCAL_WRITE_PATHS = new Set([
+    '/api/state/read', '/api/state/unread', '/api/state/progress',
+    '/api/bookmarks', '/api/marks', '/api/visibility', '/api/deletions',
+  ]);
   let initPromise = null;
 
   function ensureInit() {
@@ -106,44 +109,23 @@
     });
   }
 
-  /* ---------- 阅读进度的本地持久化（IDB payload + 快照统计自洽） ---------- */
+  /* ---------- 离线写：本地立即生效 + outbox 待在线导入 ---------- */
 
-  async function storeLocalProgress(file, scroll, pct) {
-    try {
-      const rec = await LibryOffline.getDoc(state.user, file);
-      if (rec && rec.payload) {
-        rec.payload.progress = { scroll: scroll | 0, pct, updated_at: new Date().toISOString() };
-        await LibryOffline.saveDoc(state.user, file, rec.hash, rec.payload);
-      }
-    } catch (e) { /* 正文未下载：仅更新快照 */ }
-    try {
-      const snap = state.snapshot;
-      if (!snap) return;
-      const nowIso = new Date().toISOString();
-      const item = (snap.docs && snap.docs.items || []).find((i) => i.file === file);
-      if (snap.meta && item) {
-        snap.meta.continue_reading = { file, title: item.title, pct };
-      }
-      if (snap.marks && snap.marks.progress) {
-        const entry = snap.marks.progress.find((pe) => pe.file === file);
-        if (entry) { entry.pct = pct; entry.pos_updated_at = nowIso; }
-      }
-      await LibryOffline.saveSnapshot(state.user, snap);
-    } catch (e) { /* 快照更新失败不影响应答 */ }
+  function requestBody(init) {
+    try { return JSON.parse(init && init.body || '{}'); } catch (e) { return {}; }
   }
 
-  async function markLocalRead(file) {
-    try {
-      const snap = state.snapshot;
-      if (!snap || !snap.docs) return;
-      const item = (snap.docs.items || []).find((i) => i.file === file);
-      if (item && !item.read) {
-        item.read = true;
-        const c = snap.docs.counts;
-        if (c) { c.unread = Math.max(0, (c.unread || 0) - 1); c.read = (c.read || 0) + 1; }
-        await LibryOffline.saveSnapshot(state.user, snap);
-      }
-    } catch (e) { /* 统计自洽失败不影响应答 */ }
+  async function queueLocalWrite(path, method, body) {
+    const result = await LibryOffline.queueWrite({
+      url: path, method, body, ts: new Date().toISOString(), user: state.user,
+    }, state.snapshot);
+    return jsonRes(result.body, result.status);
+  }
+
+  function isRead(file, payload) {
+    const items = state.snapshot && state.snapshot.docs && state.snapshot.docs.items || [];
+    const item = items.find((d) => d.file === file);
+    return !!(item ? item.read : payload && payload.meta && payload.meta.read);
   }
 
   /* ---------- fetch 劫持 ---------- */
@@ -153,7 +135,7 @@
   async function shimApi(url, init) {
     const u = new URL(url, 'http://x/');
     const path = u.pathname;
-    const method = (init && init.method) || 'GET';
+    const method = String(init && init.method || 'GET').toUpperCase();
 
     if (path === '/api/session') {
       return jsonRes({ authenticated: !!state.user, username: state.user, admin: false });
@@ -169,12 +151,16 @@
     }
     if (path === '/api/doc') {
       const file = u.searchParams.get('file') || '';
-      const rec = await LibryOffline.getDoc(state.user, file).catch(() => null);
+      let rec = await LibryOffline.getDoc(state.user, file).catch(() => null);
       if (!rec) return jsonRes({ detail: 'doc_not_found' }, 404);
-      markLocalRead(file);
+      // 与在线打开正文一致：首次阅读即标已读；此操作同样进入离线同步队列。
+      if (!isRead(file, rec.payload)) {
+        await queueLocalWrite('/api/state/read', 'POST', { files: [file] }).catch(() => null);
+        rec = await LibryOffline.getDoc(state.user, file).catch(() => rec);
+      }
       return jsonRes(rec.payload);
     }
-    if (path === '/api/bookmarks') {
+    if (path === '/api/bookmarks' && method === 'GET') {
       const snap = state.snapshot;
       const data = (snap && snap.bookmarks)
         || { items: [], facet: {}, total: 0 };
@@ -185,7 +171,7 @@
       }
       return jsonRes(data);
     }
-    if (path === '/api/marks') {
+    if (path === '/api/marks' && method === 'GET') {
       return jsonRes((state.snapshot && state.snapshot.marks) || { progress: [], marks: [] });
     }
     if (path === '/api/graph') {
@@ -194,13 +180,18 @@
         ? jsonRes({ nodes: [], edges: [], center: file })
         : jsonRes({ nodes: [], edges: [], generated_at: '' });
     }
-    if (path === '/api/state/progress' && method === 'POST') {
-      let body = {};
-      try { body = JSON.parse(init && init.body || '{}'); } catch (e) { /* 缺省体 */ }
-      if (body.file) await storeLocalProgress(body.file, body.scroll, body.pct);
-      return jsonRes({ ok: true });
+    if (LOCAL_WRITE_PATHS.has(path) && method !== 'GET') {
+      const body = requestBody(init);
+      if ((path === '/api/state/read' || path === '/api/state/unread')
+          && !Array.isArray(body.files)) {
+        return jsonRes({ detail: 'files_not_list' }, 400);
+      }
+      if (path === '/api/visibility' && !['shared', 'personal'].includes(body.visibility)) {
+        return jsonRes({ detail: 'bad_visibility' }, 400);
+      }
+      return queueLocalWrite(path, method, body);
     }
-    // 其余写操作：本地模式 v1 只读
+    // 登录、改密、账户管理与服务器运维不属于可离线执行的用户状态操作。
     return jsonRes({ detail: 'offline_readonly' }, 503);
   }
 

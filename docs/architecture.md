@@ -37,7 +37,7 @@ libry/
 
 ## 用户数据与多机同步
 
-五个 JSON 文件（`.libry/` 下）：`users`（bcrypt 账户）、`state`（已读/新增水位）、`bookmarks`（收藏）、`visibility`（个人/共享覆盖层）、`deletions`（删除标记）。
+五个 JSON 文件（`.libry/` 下）：`users`（bcrypt 账户）、`state`（已读/未读墓碑、新增水位、阅读进度与位置书签）、`bookmarks`（收藏）、`visibility`（个人/共享覆盖层）、`deletions`（删除标记）。
 
 单机部署下它们就是普通运行数据（gitignored）。启用多机同步时放开 gitignore 白名单，`libry sync-data` 经 vault 的 git 远端做双向合并：**CRDT 语义——按时间戳 LWW + 删除墓碑**，满足交换/结合/幂等律，无需三方 base、不会 git 冲突。
 
