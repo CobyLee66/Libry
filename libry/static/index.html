@@ -545,8 +545,16 @@
           <option value="shared">{{ t('filters.shared') }}</option>
           <option value="personal">{{ t('common.personal') }}</option>
         </select>
-        <input type="date" v-model="filters.date_from" :title="t('filters.dateFrom')">
-        <input type="date" v-model="filters.date_to" :title="t('filters.dateTo')">
+        <label class="date-filter" :class="{ 'has-value': filters.date_from }" for="filter-date-from"
+               @click="openDatePicker($event, 'filter-date-from')">
+          <span class="date-filter-placeholder">{{ t('filters.dateFrom') }}</span>
+          <input id="filter-date-from" type="date" v-model="filters.date_from">
+        </label>
+        <label class="date-filter" :class="{ 'has-value': filters.date_to }" for="filter-date-to"
+               @click="openDatePicker($event, 'filter-date-to')">
+          <span class="date-filter-placeholder">{{ t('filters.dateTo') }}</span>
+          <input id="filter-date-to" type="date" v-model="filters.date_to">
+        </label>
         <select v-model="filters.sort">
           <option value="created">{{ t('filters.sortCreated') }}</option>
           <option value="updated">{{ t('filters.sortUpdated') }}</option>
@@ -554,12 +562,15 @@
         </select>
         <button class="btn" @click="clearFilters">{{ t('filters.clear') }}</button>
       </div>
-      <div v-for="(tags, group) in visibleTagGroups" :key="group" class="tag-group">
-        <div class="tag-group-name">{{ group }}</div>
-        <span v-for="tg in tags" :key="tg"
-              :class="['tag-chip', {on: filters.tags.includes(tg)}]"
-              @click="toggleTag(tg)">{{ tg }}</span>
-      </div>
+      <details v-for="(tags, group) in visibleTagGroups" :key="group" class="tag-group">
+        <summary class="tag-group-name">{{ group }}</summary>
+        <div class="tag-group-tags">
+          <button v-for="tg in tags" :key="tg" type="button"
+                  :class="['tag-chip', {on: filters.tags.includes(tg)}]"
+                  :aria-pressed="filters.tags.includes(tg)"
+                  @click="toggleTag(tg)">{{ tg }}</button>
+        </div>
+      </details>
     </div>
 
     <main class="doc-list">

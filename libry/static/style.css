@@ -114,12 +114,24 @@ input, select { font: inherit; }
   padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
   color: var(--text); /* 显式指定文字色：防部分安卓强制深色/自动变暗下控件文字隐形 */
 }
-.filter-row input[type="date"] { min-width: 118px; } /* 防占位文本（年/月/日）被 flex 压缩裁切成空白 */
+.filter-row input[type="date"] { min-width: 132px; }
+.date-filter { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.date-filter:not(.has-value) input[type="date"] { color: transparent; }
+.date-filter:not(.has-value) input[type="date"]::-webkit-datetime-edit { visibility: hidden; }
+.date-filter-placeholder {
+  position: absolute; left: 9px; right: 32px; z-index: 1;
+  color: var(--muted); pointer-events: none; white-space: nowrap;
+}
+.date-filter.has-value .date-filter-placeholder { opacity: 0; }
 .tag-group { margin: 6px 0; }
-.tag-group-name { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.tag-group-name {
+  width: fit-content; min-height: 24px; margin-bottom: 4px;
+  font-size: 12px; color: var(--muted); cursor: pointer;
+}
+.tag-group-tags { padding-left: 18px; }
 .tag-chip {
   display: inline-block; margin: 2px 4px 2px 0; padding: 2px 10px;
-  border: 1px solid var(--border); border-radius: 12px;
+  border: 1px solid var(--border); border-radius: 12px; background: transparent;
   font-size: 13px; color: var(--muted); cursor: pointer; user-select: none;
 }
 .tag-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }

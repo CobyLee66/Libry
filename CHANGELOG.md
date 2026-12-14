@@ -14,6 +14,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ### Changed
 
+- Empty start and end date filters now show visible hints, and tag filters are grouped under categories that are collapsed by default for a more compact mobile filter panel.
+  筛选面板未选择日期时显示开始/结束时间提示；标签筛选改为仅显示默认折叠的大类，移动端界面更紧凑。
 - The client shell now handles an unreachable server gracefully instead of jumping into the WebView's system error page. On launch it shows a locked "Connecting…" screen while probing the saved server: reachable, it connects as before (latest web page); unreachable, it stays inside the shell and offers an offline portal — "Open offline reader" (a built-in shell reader backed by a mirror of your offline library), "Retry connection" and "Change server URL". The mirror syncs automatically after every "Download all / Check for updates" in the web app's offline manager (only missing or changed documents and images are sent) and is cleared on logout or when clearing offline data. The client shell version is bumped to 0.3.0.
   客户端壳现在会优雅处理服务器不可达，而不是跳进 WebView 系统错误页。启动时显示锁定的「连接中…」并探测上次服务器：可达照常连接（在线永远是最新网页）；不可达则停留在壳内，提供离线门户——「进入离线阅读」（壳内阅读器，数据来自离线库的壳内镜像）、「重试连接」与「更换服务器」。每次在 Web 应用离线管理页「下载全部/检查并更新」后自动镜像（只发送缺失或变化的文档与图片），登出或清除离线数据时同步清空。壳版本号升至 0.3.0。
 - Per-document offline downloads are no longer rate-limited: the deliberate 600 hits/min/IP cap is gone, so large first-time downloads never stall or get truncated. The manifest endpoint keeps a 30 hits/min/IP guard against abuse (429 + Retry-After semantics remain only there).

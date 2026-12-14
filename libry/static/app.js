@@ -640,6 +640,14 @@
         this.filters.status = key;
       },
 
+      openDatePicker(e, id) {
+        const input = document.getElementById(id);
+        if (!input || typeof input.showPicker !== 'function') return;
+        e.preventDefault();
+        input.focus();
+        input.showPicker();
+      },
+
       toggleTag(t) {
         const i = this.filters.tags.indexOf(t);
         if (i >= 0) this.filters.tags.splice(i, 1);
