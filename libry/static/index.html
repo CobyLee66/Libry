@@ -4,17 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Libry · 书阁</title>
-  <!-- 首帧前预设界面语言（i18n/core.js 检测逻辑的简化副本，避免非中文环境闪现中文） -->
-  <script>
-    (function () {
-      var saved = null;
-      try { saved = localStorage.getItem('kb-lang'); } catch (e) {}
-      var zh = saved === 'zh-CN' || (!saved && (navigator.languages || [navigator.language || ''])
-        .some(function (l) { return /^zh/i.test(l); }));
-      document.documentElement.lang = zh ? 'zh-CN' : 'en';
-      document.title = zh ? 'Libry · 书阁' : 'Libry';
-    })();
-  </script>
+  <!-- 首帧前预设界面语言；外置脚本以兼容不允许内联 JS 的 CSP -->
+  <script src="boot.js"></script>
   <!-- ?v= 仅用于一次性清理 2026-09-03 之前的旧启发式缓存；此后静态资源以 no-cache 下发，改版无需再 bump -->
   <link rel="stylesheet" href="style.css?v=20260903">
   <link rel="icon" type="image/png" href="icon.png">
@@ -30,7 +21,7 @@
   <script src="i18n/core.js"></script>
 </head>
 <body>
-<div id="app">
+<div id="app" v-cloak>
   <!-- 加载中 -->
   <div v-if="view === 'loading'" class="center-box"><p>{{ t('common.loading') }}</p></div>
 
@@ -650,26 +641,7 @@
 </div>
 <script src="offline.js"></script>
 <script src="app.js?v=20260903"></script>
-<script>
-  /* Service Worker 注册（离线能力的入口）：失败降级为纯在线模式。
-     __librySW 供离线管理页提示——HTTP 等非安全上下文注册不上 SW，
-     重启应用后将无法离线拉起（IndexedDB 里已下载的内容仍在）。
-     本地模式（壳内 webapp 快照）：离线数据面在壳 origin 镜像库，不依赖 SW。 */
-  window.__librySW = 'pending';
-  if (window.__libryLocalMode) {
-    window.__librySW = 'local';
-  } else if (!('serviceWorker' in navigator)) {
-    window.__librySW = 'unavailable';
-  } else {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').then(function () {
-        window.__librySW = 'ok';
-      }, function (err) {
-        window.__librySW = 'unavailable';
-        console.warn('Service Worker 注册失败，离线能力不可用：', err);
-      });
-    });
-  }
-</script>
+<!-- 外置脚本以兼容不允许内联 JS 的 CSP；须保持在 local-mode.js 注入点之后 -->
+<script src="sw-register.js"></script>
 </body>
 </html>

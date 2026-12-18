@@ -14,6 +14,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ### Changed
 
+- The Caddy template now compresses static responses with zstd/gzip, reducing the JavaScript download cost of the first screen on slow networks.
+  Caddy 模板现为静态响应启用 zstd/gzip 压缩，降低慢网络下首屏 JavaScript 的下载开销。
 - Empty start and end date filters now show visible hints, and tag filters are grouped under categories that are collapsed by default for a more compact mobile filter panel.
   筛选面板未选择日期时显示开始/结束时间提示；标签筛选改为仅显示默认折叠的大类，移动端界面更紧凑。
 - The client shell now handles an unreachable server gracefully instead of jumping into the WebView's system error page. On launch it shows a locked "Connecting…" screen while probing the saved server: reachable, it connects as before (latest web page); unreachable, it stays inside the shell and offers an offline portal — "Open offline reader" (a built-in shell reader backed by a mirror of your offline library), "Retry connection" and "Change server URL". The mirror syncs automatically after every "Download all / Check for updates" in the web app's offline manager (only missing or changed documents and images are sent) and is cleared on logout or when clearing offline data. The client shell version is bumped to 0.3.0.
@@ -35,6 +37,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ### Fixed
 
+- The web app no longer flashes raw Vue placeholders and every conditional dialog before mounting. Bootstrap language detection and Service Worker registration now use external scripts, so the deployment CSP no longer blocks offline registration.
+  修复 Web 应用挂载前短暂裸露 Vue 原始占位符及全部条件弹窗的问题；首帧语言检测与 Service Worker 注册改用外置脚本，部署 CSP 不再阻止离线功能注册。
 - "Clear offline data" could silently do nothing: when an IndexedDB version upgrade was blocked by another page context (e.g. an outdated Service Worker holding the old database), every local-library operation hung without any error, so the confirm dialog closed and nothing changed; `navigator.serviceWorker.ready` also pends forever in SW-less environments (local mode), stalling the same flow. Database opens now time out with a visible error and yield to version upgrades, the SW-ready wait is bounded, confirmation callbacks surface failures as a toast, and the clear itself refreshes the page immediately (cache/mirror cleanup continues in the background). Storage is now genuinely reclaimed: when no other account has data and no writes are pending, the whole local database is deleted and recreated instead of leaving deleted rows in the file (which kept the usage figure high). The offline manager additionally shows an always-accurate "document data" size next to the (lazily recycled) browser quota estimate.
   「清除离线数据」此前可能静默无效：当 IndexedDB 版本升级被其他页面上下文（如持有旧库的过期 Service Worker）阻塞时，所有本地库操作会无报错挂起；`navigator.serviceWorker.ready` 在无 SW 环境（本地模式）也会永久 pending，卡住同一条流程。现在数据库打开带超时与可见报错、并主动向版本升级让位，SW 就绪等待有界，确认回调失败以 toast 提示，清空本身立即刷新页面（缓存/镜像清理转后台）；空间改为**真实回收**——没有其他账户数据且无待同步写入时直接整库删除重建，而不是把已删数据留在文件里导致占用居高不下。离线管理页在浏览器配额统计（惰性回收）旁新增始终准确的「文档数据」体积。
 - Confirmation dialogs are now app-rendered with localized buttons (确定/取消, OK/Cancel) — the native confirm() always showed browser-language OK/Cancel regardless of the app language. Applies to clearing offline data, clearing manual bookmarks, batch cleanup and user deletion.

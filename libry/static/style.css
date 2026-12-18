@@ -11,6 +11,8 @@
   --archive: #0d9488;
 }
 * { box-sizing: border-box; }
+/* Vue 挂载前隐藏原始模板，避免 {{ ... }} 与所有 v-if 弹窗在首帧同时裸露 */
+[v-cloak] { display: none !important; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;

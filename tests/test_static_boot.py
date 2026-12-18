@@ -1,0 +1,54 @@
+"""首屏与 CSP 的结构回归检查。"""
+
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC_DIR = ROOT / "libry" / "static"
+
+
+class PageStructure(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.scripts = []
+        self.app_attrs = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "script":
+            self.scripts.append(values)
+        if tag == "div" and values.get("id") == "app":
+            self.app_attrs = values
+
+
+def parse_index():
+    parser = PageStructure()
+    parser.feed((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
+    return parser
+
+
+def test_uncompiled_vue_template_is_cloaked():
+    page = parse_index()
+    assert page.app_attrs is not None
+    assert "v-cloak" in page.app_attrs
+    css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    assert re.search(r"\[v-cloak\]\s*\{\s*display:\s*none\s*!important;", css)
+
+
+def test_all_scripts_are_external_for_strict_csp():
+    page = parse_index()
+    assert page.scripts
+    assert all(script.get("src") for script in page.scripts), "index.html 不得含内联脚本"
+
+    sources = [script["src"] for script in page.scripts]
+    assert sources[0] == "boot.js"
+    assert sources[-1] == "sw-register.js"
+    assert sources.index("sw-register.js") > sources.index("app.js?v=20260903")
+    for name in ("boot.js", "sw-register.js"):
+        assert (STATIC_DIR / name).is_file()
+
+
+def test_caddy_compresses_large_static_assets():
+    caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert re.search(r"^\s*encode\s+zstd\s+gzip\s*$", caddyfile, re.MULTILINE)

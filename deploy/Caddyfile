@@ -3,6 +3,8 @@
 # 安装：sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
 kb.example.com {
+	# JS/CSS 体积较大；压缩显著缩短慢网首屏（缓存策略仍由上游 no-cache 控制）
+	encode zstd gzip
 	reverse_proxy 127.0.0.1:8000
 
 	# 安全响应头
