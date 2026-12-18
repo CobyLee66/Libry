@@ -214,6 +214,19 @@ def test_read_unread_replay_uses_action_timestamp(server):
     assert saved["unread"][file] == unread_at
 
 
+def test_bulk_mark_read_accepts_multiple_files(server):
+    client, m = server
+    _login(client)
+    files = ["wiki/sources/foo-article.md", "wiki/concepts/bar-concept.md"]
+    r = client.post("/api/state/read", json={"files": files})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "count": 2}
+    items = client.get("/api/docs", params={"page_size": 50}).json()["items"]
+    by_file = {d["file"]: d for d in items}
+    assert all(by_file[file]["read"] for file in files)
+    assert all(not by_file[file]["is_new"] for file in files)
+
+
 def test_coerce_updated_at_unit():
     # 缺省/非法 → 合法 ISO 的服务器当前时间
     for v in (None, "", "garbage", 12345):

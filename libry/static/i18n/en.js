@@ -165,7 +165,10 @@ window.LibryLocales["en"] = {
     "sortCreated": "By created time",
     "sortUpdated": "By updated time",
     "sortTitle": "By title",
-    "clear": "Clear filters"
+    "clear": "Clear filters",
+    "markAllRead": "Mark filtered as read ({n})",
+    "markingRead": "Marking as read…",
+    "markReadDone": "Marked {n} documents as read"
   },
   "type": { "sources": "Sources", "entities": "Entities", "concepts": "Concepts", "synthesis": "Synthesis", "archive": "Archive" },
   "offline": {

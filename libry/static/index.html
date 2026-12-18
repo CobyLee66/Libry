@@ -551,6 +551,12 @@
           <option value="updated">{{ t('filters.sortUpdated') }}</option>
           <option value="title">{{ t('filters.sortTitle') }}</option>
         </select>
+      </div>
+      <div class="filter-actions">
+        <button class="btn" @click="markFilteredRead"
+                :disabled="markingFilteredRead || loading || !filteredUnreadCount">
+          {{ markingFilteredRead ? t('filters.markingRead') : t('filters.markAllRead', { n: filteredUnreadCount }) }}
+        </button>
         <button class="btn" @click="clearFilters">{{ t('filters.clear') }}</button>
       </div>
       <details v-for="(tags, group) in visibleTagGroups" :key="group" class="tag-group">

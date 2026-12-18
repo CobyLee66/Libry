@@ -165,7 +165,10 @@ window.LibryLocales["zh-CN"] = {
     "sortCreated": "按创建时间",
     "sortUpdated": "按更新时间",
     "sortTitle": "按标题",
-    "clear": "清空筛选"
+    "clear": "清空筛选",
+    "markAllRead": "筛选结果标为已读（{n}）",
+    "markingRead": "正在标为已读…",
+    "markReadDone": "已将 {n} 篇文档标为已读"
   },
   "type": { "sources": "资料", "entities": "实体", "concepts": "概念", "synthesis": "综合", "archive": "原文" },
   "offline": {

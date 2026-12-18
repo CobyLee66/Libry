@@ -204,6 +204,7 @@
         items: [], total: 0, page: 1, pageSize: 50,
         counts: { all: 0, new: 0, unread: 0, read: 0 },
         loading: false,
+        markingFilteredRead: false,
         doc: null,
         toc: [], showToc: false,
         docBarHidden: false,      // 窄屏阅读页：向下滚动时收起顶栏按钮行
@@ -275,6 +276,12 @@
         const f = this.filters;
         return f.tags.length + (f.type ? 1 : 0) + (f.date_from ? 1 : 0) + (f.date_to ? 1 : 0)
           + (f.visibility ? 1 : 0);
+      },
+      /* counts 忽略状态页签；new/unread 页签的 total 才是当前结果中的可操作数 */
+      filteredUnreadCount() {
+        if (this.filters.status === 'read') return 0;
+        if (this.filters.status === 'new' || this.filters.status === 'unread') return this.total || 0;
+        return this.counts.unread || 0;
       },
       allGraphTags() {
         return this.meta ? (this.meta.standard_tags || []) : [];
@@ -846,6 +853,55 @@
       clearFilters() {
         const status = this.filters.status;
         this.filters = { ...DEFAULT_FILTERS(), status };
+      },
+
+      async markFilteredRead() {
+        // 取当前筛选的全部结果而非仅已加载页；复用 files 批量写，离线回放也固定为点击时的文件集合。
+        if (this.markingFilteredRead || this.loading || !this.filteredUnreadCount) return;
+        this.markingFilteredRead = true;
+        const qs = this.queryString();
+        try {
+          const files = [];
+          let page = 1;
+          let fetched = 0;
+          let total = 0;
+          do {
+            const p = new URLSearchParams(qs);
+            p.set('page', page);
+            p.set('page_size', 200);
+            const data = await api('/api/docs?' + p.toString());
+            for (const d of data.items) if (!d.read) files.push(d.file);
+            fetched += data.items.length;
+            total = data.total;
+            page += 1;
+            if (!data.items.length) break;
+          } while (fetched < total);
+
+          const result = await api('/api/state/read', {
+            method: 'POST', body: { files: [...new Set(files)] },
+          });
+          this.showToast(this.t('filters.markReadDone', { n: result.count }));
+
+          // 在线以服务端为准；离线写已更新 IndexedDB 快照，直接从本地重建可避免 SW 旧缓存覆盖新状态。
+          let refreshed = false;
+          if (this.offline || !navigator.onLine) {
+            const offline = await this.offlineListRows(offlineError());
+            if (offline) {
+              this.items = offline.items;
+              this.total = offline.total;
+              this.counts = offline.counts;
+              refreshed = true;
+            }
+          }
+          if (!refreshed) await this.reloadList();
+          if (this.meta && navigator.onLine && !this.offline) {
+            try { await this.loadMeta(); } catch (e) { /* 统计刷新失败不掩盖已完成的批量操作 */ }
+          }
+        } catch (e) {
+          if (e && e.message && e.message !== 'unauthorized') this.showToast(e.message);
+        } finally {
+          this.markingFilteredRead = false;
+        }
       },
 
       async loadDoc(file) {
