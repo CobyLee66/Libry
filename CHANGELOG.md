@@ -14,6 +14,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ### Changed
 
+- Filter-panel actions now use the same solid blue, white-text buttons as settings cards, and the bulk-read label no longer includes a result count.
+  筛选面板操作按钮改为与设置卡片一致的蓝底白字样式，批量已读按钮不再显示结果数量。
 - The Caddy template now compresses static responses with zstd/gzip, reducing the JavaScript download cost of the first screen on slow networks.
   Caddy 模板现为静态响应启用 zstd/gzip 压缩，降低慢网络下首屏 JavaScript 的下载开销。
 - Empty start and end date filters now show visible hints, and tag filters are grouped under categories that are collapsed by default for a more compact mobile filter panel.

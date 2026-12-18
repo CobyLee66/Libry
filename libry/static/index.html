@@ -555,7 +555,7 @@
       <div class="filter-actions">
         <button class="btn" @click="markFilteredRead"
                 :disabled="markingFilteredRead || loading || !filteredUnreadCount">
-          {{ markingFilteredRead ? t('filters.markingRead') : t('filters.markAllRead', { n: filteredUnreadCount }) }}
+          {{ markingFilteredRead ? t('filters.markingRead') : t('filters.markAllRead') }}
         </button>
         <button class="btn" @click="clearFilters">{{ t('filters.clear') }}</button>
       </div>

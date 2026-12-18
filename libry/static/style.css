@@ -117,6 +117,11 @@ input, select { font: inherit; }
   color: var(--text); /* 显式指定文字色：防部分安卓强制深色/自动变暗下控件文字隐形 */
 }
 .filter-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.filter-actions .btn {
+  padding: 10px; border: none; border-radius: 8px;
+  background: var(--primary); color: #fff;
+}
+.filter-actions .btn:hover { color: #fff; }
 .filter-actions .btn:disabled { opacity: .55; cursor: default; }
 .filter-row input[type="date"] { min-width: 132px; }
 .date-filter { position: relative; display: inline-flex; align-items: center; cursor: pointer; }

@@ -166,7 +166,7 @@ window.LibryLocales["en"] = {
     "sortUpdated": "By updated time",
     "sortTitle": "By title",
     "clear": "Clear filters",
-    "markAllRead": "Mark filtered as read ({n})",
+    "markAllRead": "Mark all filtered documents as read",
     "markingRead": "Marking as read…",
     "markReadDone": "Marked {n} documents as read"
   },

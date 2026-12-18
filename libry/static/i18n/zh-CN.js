@@ -166,7 +166,7 @@ window.LibryLocales["zh-CN"] = {
     "sortUpdated": "按更新时间",
     "sortTitle": "按标题",
     "clear": "清空筛选",
-    "markAllRead": "筛选结果标为已读（{n}）",
+    "markAllRead": "将所有筛选项标为已读",
     "markingRead": "正在标为已读…",
     "markReadDone": "已将 {n} 篇文档标为已读"
   },
