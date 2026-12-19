@@ -106,6 +106,7 @@ window.LibryLocales["zh-CN"] = {
     "exportTable": "表格",
     "exportDone": "HTML 导出完成",
     "exportFailed": "导出失败，请重试",
+    "exportFailedDetail": "导出失败：{detail}",
     "exportMathFailed": "公式渲染器不可用，请联网加载后重试",
     "exportImageFailed": "正文图片无法内嵌，请联网或下载离线素材后重试",
     "mathRenderFailed": "数学公式渲染失败，已保留原始公式文本"

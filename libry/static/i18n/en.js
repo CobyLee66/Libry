@@ -106,6 +106,7 @@ window.LibryLocales["en"] = {
     "exportTable": "Table",
     "exportDone": "HTML export completed",
     "exportFailed": "Export failed; please try again",
+    "exportFailedDetail": "Export failed: {detail}",
     "exportMathFailed": "The math renderer is unavailable; go online to load it and try again",
     "exportImageFailed": "An article image could not be embedded; go online or download the offline assets and try again",
     "mathRenderFailed": "Math rendering failed; the original formulas remain visible"

@@ -746,9 +746,15 @@
           });
           if (saved) this.showToast(this.t('doc.exportDone'));
         } catch (e) {
-          const key = e && e.message === 'math_renderer_unavailable' ? 'doc.exportMathFailed'
-            : e && e.message === 'image_embed_failed' ? 'doc.exportImageFailed' : 'doc.exportFailed';
-          this.showToast(this.t(key));
+          const detail = String(e && e.message || e || '').slice(0, 240);
+          console.error('[libry-export] ' + detail);
+          if (e && e.message === 'math_renderer_unavailable') {
+            this.showToast(this.t('doc.exportMathFailed'));
+          } else if (e && e.message === 'image_embed_failed') {
+            this.showToast(this.t('doc.exportImageFailed'));
+          } else {
+            this.showToast(detail ? this.t('doc.exportFailedDetail', { detail }) : this.t('doc.exportFailed'));
+          }
         } finally {
           this.exportingDoc = false;
         }

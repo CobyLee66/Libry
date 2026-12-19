@@ -619,7 +619,7 @@ input, select { font: inherit; }
      造成收起⇄展开的快速反复抖动 */
   .doc-page .topbar-row { display: flex; align-items: center; gap: 6px; width: 100%; }
   .doc-page .topbar-actions {
-    position: absolute; top: 100%; left: -10px; right: -10px;
+    position: absolute; top: 100%; left: 0; right: 0; width: auto;
     padding: 8px 10px;
     background: var(--card); border-bottom: 1px solid var(--border);
     max-height: 56px; overflow: hidden; box-sizing: border-box;
