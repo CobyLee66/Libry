@@ -12,6 +12,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Added
 
 - Articles can be exported from the reader toolbar as one self-contained HTML file, with inline styles and images, static SVG math, and no scripts or links to other library documents. Desktop Chromium uses a save picker; macOS/Windows/Android shells use native save dialogs; iOS Safari/PWA uses file sharing when supported, with browser download as the general fallback.
@@ -217,7 +219,8 @@ First public release.
 - Neutral systemd / launchd / crontab / Caddy templates.
   systemd / launchd / crontab / Caddy 中性模板。
 
-[Unreleased]: https://github.com/CobyLee66/Libry/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/CobyLee66/Libry/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/CobyLee66/Libry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CobyLee66/Libry/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CobyLee66/Libry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/CobyLee66/Libry/compare/v0.2.0...v0.3.0
