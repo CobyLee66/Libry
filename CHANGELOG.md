@@ -12,6 +12,11 @@ Each entry is bilingual: English first, 中文随行。
 
 ## [Unreleased]
 
+### Changed
+
+- The filter panel's action buttons now sit together on the left: "Clear filters" moved to the left of "Mark all filtered documents as read".
+  筛选面板操作按钮改为整体左对齐：「清空筛选」移至「将所有筛选项标为已读」左侧。
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

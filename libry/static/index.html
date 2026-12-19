@@ -557,11 +557,11 @@
         </select>
       </div>
       <div class="filter-actions">
+        <button class="btn" @click="clearFilters">{{ t('filters.clear') }}</button>
         <button class="btn" @click="markFilteredRead"
                 :disabled="markingFilteredRead || loading || !filteredUnreadCount">
           {{ markingFilteredRead ? t('filters.markingRead') : t('filters.markAllRead') }}
         </button>
-        <button class="btn" @click="clearFilters">{{ t('filters.clear') }}</button>
       </div>
       <details v-for="(tags, group) in visibleTagGroups" :key="group" class="tag-group">
         <summary class="tag-group-name">{{ group }}</summary>
