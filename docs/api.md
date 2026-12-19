@@ -10,7 +10,7 @@
 | `GET/POST /api/users`、`DELETE /api/users/{name}` | 账户管理（仅管理员；删除写墓碑防跨端复活） |
 | `GET /api/meta` | 标签分组、类型、日期范围、统计（总数/未读/新增，按当前账户**可见**文档）、`continue_reading`（最近的阅读进度 `{file, title, pct}`，无则 null） |
 | `GET /api/docs` | 列表：`q`（标题/摘要子串）、`tags`（逗号分隔，AND）、`type`、`date_from/to`、`visibility=all\|shared\|personal`、`status=all\|new\|unread\|read`、`sort=created\|updated\|title`、`page`；个人文档仅所有者与管理员可见 |
-| `GET /api/doc?file=` | 渲染 HTML + 元数据 + 上下篇 + 相关页面（related，需 graph.json）+ 阅读进度 `progress`（`{scroll, pct, updated_at}` 或 null）与手动书签状态 `marked`；打开自动标记已读；对无权者返回 404（与不存在不可区分） |
+| `GET /api/doc?file=` | 渲染 HTML（含 `arithmatex` TeX 公式通用标记，前端 MathJax 排版）+ 元数据 + 上下篇 + 相关页面（related，需 graph.json）+ 阅读进度 `progress`（`{scroll, pct, updated_at}` 或 null）与手动书签状态 `marked`；打开自动标记已读；对无权者返回 404（与不存在不可区分） |
 | `GET /api/offline/manifest` | 离线包清单：当前用户可见文档 → `{title, type, updated, hash}`（源 md 的 sha256，现场计算），供客户端增量下载；限速 30 次/分/IP |
 | `GET /api/offline/doc?file=` | 离线预取通道：与 `/api/doc` 同构但**不产生已读副作用**（批量下载不打扰阅读状态）；不限速 |
 | `GET /raw/assets/{path}` | vault 素材服务（图片等，仅 `raw/assets/` 子目录）：要求有效会话，`private, no-cache`；`raw/` 其余内容不经任何路由暴露 |

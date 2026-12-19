@@ -37,6 +37,7 @@ async function precacheShell() {
       if (ref.startsWith('#') || ref.startsWith("'")) continue;  // 锚点与 Vue 表达式碎片
       refs.add(ref);
     }
+    refs.add('/vendor/mathjax-tex-svg.js');
     for (const ref of refs) {
       try {
         const u = new URL(ref, self.location.origin);

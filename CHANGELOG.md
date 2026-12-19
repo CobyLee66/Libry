@@ -12,6 +12,15 @@ Each entry is bilingual: English first, 中文随行。
 
 ## [Unreleased]
 
+### Added
+
+- Articles can be exported from the reader toolbar as one self-contained HTML file, with inline styles and images, static SVG math, and no scripts or links to other library documents. Desktop Chromium uses a save picker; macOS/Windows/Android shells use native save dialogs; iOS Safari/PWA uses file sharing when supported, with browser download as the general fallback.
+  阅读页工具栏新增单文件 HTML 导出：样式与正文图片内嵌、数学公式固化为静态 SVG，不含脚本或指向库内其它文档的链接。桌面 Chromium 使用保存选择器，macOS/Windows/Android 壳使用原生保存对话框；iOS Safari/PWA 在支持时使用文件分享，其他浏览器回退为普通下载。
+- TeX inline and display math is now rendered in the reader through the existing sanitized document pipeline and a self-hosted MathJax renderer, which is also available to offline documents.
+  阅读页现可渲染 TeX 行内与块级公式；渲染沿用既有消毒管线与自托管 MathJax，离线文档也可使用。
+- The client shell reaches version 0.4.0 with a dedicated HTML-export command and user-selected file writes. Android uses the Storage Access Framework without requesting storage permissions; generic dialog and filesystem IPC remain unavailable to remote pages.
+  客户端壳版本升至 0.4.0，新增专用 HTML 导出命令，只写入用户选择的文件。Android 使用存储访问框架且不申请存储权限；远程页面仍不能使用通用对话框和文件系统 IPC。
+
 ## [0.5.0] - 2026-12-19
 
 ### Changed

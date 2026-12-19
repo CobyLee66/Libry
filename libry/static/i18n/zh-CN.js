@@ -101,7 +101,14 @@ window.LibryLocales["zh-CN"] = {
     "nowPersonal": "已设为个人文档",
     "nowShared": "已设为共享文档",
     "markedToast": "已标记待删除",
-    "unmarkedToast": "已取消删除标记"
+    "unmarkedToast": "已取消删除标记",
+    "exportHtml": "导出 HTML",
+    "exportTable": "表格",
+    "exportDone": "HTML 导出完成",
+    "exportFailed": "导出失败，请重试",
+    "exportMathFailed": "公式渲染器不可用，请联网加载后重试",
+    "exportImageFailed": "正文图片无法内嵌，请联网或下载离线素材后重试",
+    "mathRenderFailed": "数学公式渲染失败，已保留原始公式文本"
   },
   "bm": {
     "title": "收藏夹",

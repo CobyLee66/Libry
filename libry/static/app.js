@@ -206,6 +206,7 @@
         loading: false,
         markingFilteredRead: false,
         doc: null,
+        exportingDoc: false,
         toc: [], showToc: false,
         docBarHidden: false,      // 窄屏阅读页：向下滚动时收起顶栏按钮行
         bookmarks: { items: [], facet: {}, total: 0 },
@@ -733,6 +734,26 @@
         } catch (e) { /* ignore */ }
       },
 
+      async exportDocument() {
+        if (!this.doc || this.exportingDoc || !window.LibryHtmlExport) return;
+        this.exportingDoc = true;
+        try {
+          const saved = await window.LibryHtmlExport.exportArticle({
+            article: this.$refs.docArticle,
+            title: this.doc.meta.title,
+            lang: document.documentElement.lang,
+            tableLabel: this.t('doc.exportTable'),
+          });
+          if (saved) this.showToast(this.t('doc.exportDone'));
+        } catch (e) {
+          const key = e && e.message === 'math_renderer_unavailable' ? 'doc.exportMathFailed'
+            : e && e.message === 'image_embed_failed' ? 'doc.exportImageFailed' : 'doc.exportFailed';
+          this.showToast(this.t(key));
+        } finally {
+          this.exportingDoc = false;
+        }
+      },
+
       async toggleDeleteMark() {
         // 阅读页：标记/取消删除（图标按钮，仅管理员可见）
         if (!this.doc) return;
@@ -939,7 +960,16 @@
             this.doc.meta.is_new = false;
           } catch (e) { /* 本地队列不可用不阻断正文阅读 */ }
         }
-        this.$nextTick(() => {
+        const loadedDoc = this.doc;
+        this.$nextTick(async () => {
+          if (window.LibryHtmlExport) {
+            try {
+              await window.LibryHtmlExport.typeset(this.$refs.docArticle);
+            } catch (e) {
+              if (this.doc === loadedDoc) this.showToast(this.t('doc.mathRenderFailed'));
+            }
+          }
+          if (this.doc !== loadedDoc) return;
           const p = this.doc && this.doc.progress;
           if (p && (p.pct > 0 || p.scroll > 0)) {
             // 恢复上次阅读位置：优先按百分比（跨视口尺寸更稳），退化用像素

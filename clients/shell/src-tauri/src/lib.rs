@@ -1,16 +1,20 @@
-/* Libry 薄壳 — 壳内没有任何业务逻辑：默认窗口加载 ui/（首启/换服务器页），
+/* Libry 薄壳 — 壳内没有知识库业务逻辑：默认窗口加载 ui/（首启/换服务器页），
 用户填入自家 Libry 服务器地址后由前端 location.replace 跳转，此后 WebView
 即与浏览器访问等价（登录、Service Worker 离线缓存全部由服务端 Web 层承担）。
-不定义任何 Tauri command，远程页面默认无 IPC 权限，天然隔离。
+唯一的自定义 IPC 是 export_html：弹出系统保存框并写入本次 HTML 导出内容；
+远程页面没有通用对话框、文件系统或其他应用命令权限。
 
 导航策略：本库（当前加载的主机 / 同主机）与壳自带页面留在 WebView 内；
 其余 http(s)、mailto、tel 链接交给系统默认应用（Android 即系统浏览器），
 WebView 不加载外部页面（B 站等站点在 WebView 内会跳错误页）。 */
 
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::{Manager, Runtime, Url};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_fs::{FsExt, OpenOptions};
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,10 +102,74 @@ fn external_link_plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+fn safe_export_file_name(raw: &str) -> String {
+    let mut name = raw
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if name.chars().count() > 120 {
+        name = name.chars().take(120).collect();
+    }
+    name = name.trim().trim_end_matches(['.', ' ']).to_string();
+    if name.is_empty() {
+        name = "article".to_string();
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".html") {
+        name.truncate(name.len() - 5);
+    } else if lower.ends_with(".htm") {
+        name.truncate(name.len() - 4);
+    }
+    name.push_str(".html");
+    name
+}
+
+#[tauri::command]
+async fn export_html<R: Runtime>(
+    window: tauri::Window<R>,
+    file_name: String,
+    html: String,
+) -> Result<bool, String> {
+    let mut dialog = window
+        .dialog()
+        .file()
+        .add_filter("HTML", &["html"])
+        .set_file_name(safe_export_file_name(&file_name));
+    #[cfg(desktop)]
+    {
+        dialog = dialog.set_parent(&window);
+    }
+    let Some(path) = dialog.blocking_save_file() else {
+        return Ok(false);
+    };
+    let mut options = OpenOptions::new();
+    options.read(false).write(true).truncate(true).create(true);
+    let mut file = window
+        .fs()
+        .open(path, options)
+        .map_err(|err| err.to_string())?;
+    file.write_all(html.as_bytes())
+        .map_err(|err| err.to_string())?;
+    file.flush().map_err(|err| err.to_string())?;
+    Ok(true)
+}
+
 /// mobile_entry_point 在 Android/iOS 目标下导出移动端所需的 JNI 入口符号（桌面端为空操作）
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![export_html])
         // 只借用它的 open_url：默认的 JS 点击脚本需要远程页 IPC 权限，这里关掉。
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -206,6 +274,18 @@ mod tests {
         assert_eq!(
             decide_navigation(Some(&current), &url("about:blank")),
             NavigationAction::Allow
+        );
+    }
+
+    #[test]
+    fn export_file_name_is_safe_and_html_only() {
+        assert_eq!(safe_export_file_name("贝叶斯更新"), "贝叶斯更新.html");
+        assert_eq!(safe_export_file_name("../a/b\\c"), ".._a_b_c.html");
+        assert_eq!(safe_export_file_name("notes.HTM"), "notes.html");
+        assert_eq!(safe_export_file_name(" . "), "article.html");
+        assert_eq!(
+            safe_export_file_name(&"长".repeat(200)),
+            "长".repeat(120) + ".html"
         );
     }
 }

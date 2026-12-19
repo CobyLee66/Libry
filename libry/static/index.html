@@ -195,6 +195,10 @@
                 @click="toggleDeleteMark">
           <icon name="trash-2"></icon>
         </button>
+        <button v-if="doc" class="icon-btn" :title="t('doc.exportHtml')" :aria-label="t('doc.exportHtml')"
+                :disabled="exportingDoc" :aria-busy="exportingDoc" @click="exportDocument">
+          <icon name="download"></icon>
+        </button>
       </div>
     </header>
     <main class="doc-body" v-if="doc">
@@ -208,7 +212,7 @@
       <div v-if="doc.meta.marked_deleted" class="marked-banner">
         {{ t('doc.markedBanner') }}
       </div>
-      <article class="markdown-body" v-html="doc.html"></article>
+      <article ref="docArticle" class="markdown-body" v-html="doc.html"></article>
       <!-- 相关页面：局部关联图（窄屏默认折叠）+ 相关度列表 -->
       <section v-if="doc.related && doc.related.length" class="related-panel">
         <div class="related-head">
@@ -646,6 +650,7 @@
   <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 </div>
 <script src="offline.js"></script>
+<script src="export.js"></script>
 <script src="app.js?v=20260903"></script>
 <!-- 外置脚本以兼容不允许内联 JS 的 CSP；须保持在 local-mode.js 注入点之后 -->
 <script src="sw-register.js"></script>

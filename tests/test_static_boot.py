@@ -44,11 +44,19 @@ def test_all_scripts_are_external_for_strict_csp():
     sources = [script["src"] for script in page.scripts]
     assert sources[0] == "boot.js"
     assert sources[-1] == "sw-register.js"
+    assert sources.index("export.js") < sources.index("app.js?v=20260903")
     assert sources.index("sw-register.js") > sources.index("app.js?v=20260903")
-    for name in ("boot.js", "sw-register.js"):
+    for name in ("boot.js", "export.js", "sw-register.js"):
         assert (STATIC_DIR / name).is_file()
+    assert (STATIC_DIR / "vendor" / "mathjax-tex-svg.js").is_file()
+    assert (STATIC_DIR / "vendor" / "mathjax-LICENSE.txt").is_file()
 
 
 def test_caddy_compresses_large_static_assets():
     caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     assert re.search(r"^\s*encode\s+zstd\s+gzip\s*$", caddyfile, re.MULTILINE)
+
+
+def test_math_renderer_is_precached_for_offline_documents():
+    sw = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
+    assert "refs.add('/vendor/mathjax-tex-svg.js')" in sw

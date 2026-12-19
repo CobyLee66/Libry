@@ -1,12 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Libry",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "identifier": "com.libry.shell",
   "build": {
     "frontendDist": "../ui"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Libry",
@@ -17,7 +18,16 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "capabilities": [
+        {
+          "identifier": "html-export",
+          "description": "Allow the connected library to invoke only the dedicated HTML export command",
+          "windows": ["main"],
+          "remote": { "urls": ["https://*", "http://*"] },
+          "permissions": []
+        }
+      ]
     }
   },
   "bundle": {

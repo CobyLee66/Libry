@@ -5,7 +5,7 @@
 ## 总体分层
 
 ```
-┌─ Tauri 2 薄壳（clients/shell/，可选）─ 首启填服务器 URL → WebView 加载，零 IPC
+┌─ Tauri 2 薄壳（clients/shell/，可选）─ 首启填服务器 URL → WebView 加载，仅 HTML 导出 IPC
 │     ├─ 连接页：探测可达即连；不可达进离线门户（不裸跳，杜绝系统错误页）
 │     └─ 离线阅读器 reader.html + 镜像桥 bridge.html：壳 origin 的本地离线面（见下节）
 ├─ Web 离线层（libry/static/）
@@ -47,7 +47,9 @@ Android System WebView 对**远程站点**的 Service Worker 长期不可靠（�
 正文渲染管线（wikilink 归一化、raw 降级、Python-Markdown、nh3 消毒）在服务端，
 nh3 白名单是存储型 XSS 的唯一防线。客户端绝不复刻渲染管线——离线库缓存的
 payload 就是 `GET /api/offline/doc` 的完整 JSON（html + meta + prev/next + 进度等），
-离线阅读页与在线阅读页消费同一数据结构。
+离线阅读页与在线阅读页消费同一数据结构。TeX 公式在服务端经 `pymdownx.arithmatex`
+转为通用标记，前端按需加载自托管 MathJax；`sw.js` 壳预缓存包含该脚本，壳内快照也随包携带，
+因此在线、浏览器离线与壳内本地模式共用同一公式渲染路径。
 
 ## 请求策略（sw.js）
 
@@ -116,6 +118,24 @@ payload 就是 `GET /api/offline/doc` 的完整 JSON（html + meta + prev/next +
 - 离线端点与会话一致：`/api/offline/*` 校验会话、按 `can_see` 过滤；个人文档对无权者与不存在不可区分（404 同 `/api/doc`）。
 - `/raw/assets` 是唯一暴露的 vault 内静态子目录（`raw/` 下文本原文仍不对外），要求有效会话，响应 `private, no-cache` 防共享代理留存认证内容；目录穿越由 StaticFiles 目录约束兜底。
 - 离线库按账户隔离，登出即清；同一浏览器 profile 内多账户先后登录各自的缓存互不复用。
+
+## 单文件 HTML 导出与保存
+
+阅读页最右侧的 Download 图标导出当前正文：样式、正文图片（`data:` URL）与公式（静态 SVG）
+全部内嵌；wikilink、站内文档链接解除为普通文字，当前文章自己的标题锚点与原文外部链接保留。
+导出文件不携带 Vue、MathJax 或其他脚本，不含顶栏、相关推荐、上下篇与阅读状态。
+
+| 前端形态 | 保存方式 | 权限 |
+|---|---|---|
+| Chromium 桌面浏览器 | 点击后先调用 `showSaveFilePicker()`，再生成并写入 HTML | HTTPS + 用户点击；只写所选文件 |
+| macOS / Windows 壳 | 专用 `export_html` 命令打开系统「另存为」并写入 | 只写所选文件 |
+| Android 壳 | 同一命令经 SAF `ACTION_CREATE_DOCUMENT` 选择位置，以 `text/html` 写入返回的 URI | 不申请存储或全盘管理权限，不保留目录授权 |
+| iOS Safari / PWA | 经 `navigator.canShare()` 检测后分享 HTML 文件，在系统面板选「存储到文件」 | 无额外文件权限；不支持文件分享时回退浏览器下载 |
+| 其他浏览器 / 旧壳 | 普通 `<a download>` 下载 | 保存位置遵循浏览器设置 |
+
+壳只暴露自定义 `export_html` 命令；dialog/fs 插件自身的通用 IPC 不授予远程页面。旧壳在线加载
+新网页时没有该命令，会自动走网页分享/下载路径。严格保证每次选择位置需使用 Chromium 桌面浏览器
+或新版原生壳；其他浏览器的普通下载行为由浏览器自身决定。
 
 ## 已知限制
 

@@ -6,6 +6,7 @@
 - 指向 raw/ 的相对链接（**本地存档** 等）只保留文本，raw 不对外暴露
 - 指向未索引文件的相对 .md 链接降级为纯文本，避免 404
 - 正文里直接写出的 http(s) URL 也渲染成可点击链接（pymdownx.magiclink）
+- TeX 数学公式经 pymdownx.arithmatex 保留为通用标记，由前端 MathJax 渲染
 - 输出经 nh3 白名单消毒：剪藏原文里的 <script>/on* 事件等 raw HTML 会被剥离
   （前端以 v-html 注入，Python-Markdown 默认透传 raw HTML，必须消毒）
 """
@@ -23,7 +24,10 @@ WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]+))?\]\]")
 # 仅普通链接做 raw/ 降级与站内路由改写
 MD_LINK_RE = re.compile(r"(?<![!\[])\[([^\]]*)\]\(([^)]*)\)")
 
-MD_EXTENSIONS = ["extra", "sane_lists", "toc", "pymdownx.tilde", "pymdownx.magiclink"]
+MD_EXTENSIONS = [
+    "extra", "sane_lists", "toc", "pymdownx.tilde", "pymdownx.magiclink", "pymdownx.arithmatex",
+]
+MD_EXTENSION_CONFIGS = {"pymdownx.arithmatex": {"generic": True}}
 
 
 def build_link_map(docs) -> dict:
@@ -72,7 +76,9 @@ def render_document(md_path: Path, link_map: dict, kb_root: Path, indexed_files:
     _, body = split_frontmatter(text)
     body = _strip_raw_links(body, md_path, kb_root, indexed_files)
     body = _convert_wikilinks(body, link_map)
-    html = markdown.markdown(body, extensions=MD_EXTENSIONS, output_format="html5")
+    html = markdown.markdown(
+        body, extensions=MD_EXTENSIONS, extension_configs=MD_EXTENSION_CONFIGS, output_format="html5",
+    )
     return _sanitize(html)
 
 
@@ -85,6 +91,7 @@ _SANITIZE_KWARGS = {
         "a": {"href", "class"},
         "img": {"src", "alt", "title"},
         "code": {"class"},
+        "div": {"class"},
         "span": {"class"},
     },
 }

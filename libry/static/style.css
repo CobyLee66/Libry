@@ -233,7 +233,11 @@ input, select { font: inherit; }
   background: var(--card); border: 1px solid var(--border);
   border-radius: 10px; padding: 18px 20px; overflow-wrap: break-word;
 }
-.markdown-body img { max-width: 100%; }
+.markdown-body img { max-width: 100%; height: auto; }
+.markdown-body mjx-container[jax="SVG"][display="true"] {
+  max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 2px 0;
+}
+.markdown-body mjx-container[jax="SVG"] svg { max-width: none; }
 .markdown-body pre { overflow-x: auto; background: var(--bg); padding: 10px; border-radius: 8px; }
 .markdown-body code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .markdown-body table {
@@ -293,6 +297,8 @@ input, select { font: inherit; }
   background: var(--card); color: var(--muted);
 }
 .icon-btn:hover { border-color: var(--primary); color: var(--primary); }
+.icon-btn:disabled { opacity: .55; cursor: default; }
+.icon-btn:disabled:hover { border-color: var(--border); color: var(--muted); }
 .icon-btn .icon { width: 18px; height: 18px; display: block; }
 .icon-btn.bookmarked { color: var(--primary); border-color: var(--primary); background: #eef4ff; }
 /* 个人文档状态：锁定样式（琥珀色，与收藏的蓝色激活态区分） */

@@ -1,4 +1,4 @@
-"""渲染管线回归测试：raw/ 文本链接降级、图片语法保留（素材由 /raw/assets 路由服务）。"""
+"""渲染管线回归测试：链接降级、图片保留、TeX 公式标记与白名单消毒。"""
 from pathlib import Path
 
 from libry.server.render import build_link_map, render_document
@@ -60,3 +60,23 @@ def test_bare_url_in_inline_code_is_not_autolinked(tmp_path):
     html = render_document(md, {}, tmp_path, set())
     assert '<a ' not in html
     assert "<code>https://example.com/code</code>" in html
+
+
+def test_tex_math_uses_generic_markup_without_scripts(tmp_path):
+    """行内/块级公式供 MathJax 消费，消毒后保留 class，但不引入 script 标签。"""
+    md = _make_doc(
+        tmp_path,
+        "# 公式\n\n行内 \\(x^2+y^2=z^2\\)。\n\n\\[\n\\frac{a}{b}\n\\]\n\n`\\(not_math\\)`\n",
+    )
+    html = render_document(md, {}, tmp_path, set())
+    assert '<span class="arithmatex">\\(x^2+y^2=z^2\\)</span>' in html
+    assert '<div class="arithmatex">\\[\n\\frac{a}{b}\n\\]</div>' in html
+    assert "<code>\\(not_math\\)</code>" in html
+    assert "<script" not in html
+
+
+def test_dollar_math_does_not_capture_currency(tmp_path):
+    md = _make_doc(tmp_path, "# 公式\n\n行内 $E=mc^2$。\n\n价格 $100 与 $200。\n")
+    html = render_document(md, {}, tmp_path, set())
+    assert '<span class="arithmatex">\\(E=mc^2\\)</span>' in html
+    assert "价格 $100 与 $200。" in html

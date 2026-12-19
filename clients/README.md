@@ -16,15 +16,15 @@ clients/
     ├── ui/webapp/             # 构建时拷入的完整 Web 应用快照 + local-mode.js 垫片（断网时的同款 UI）
     ├── ui/reader.html         # 轻量兜底阅读器（webapp 快照缺失时的后备）
     ├── ui/bridge.html         # 镜像桥（远端 Web 应用经 iframe+postMessage 同步离线库到壳 origin）
-    └── src-tauri/             # Tauri 2 工程（Rust 侧仅样板代码，无自定义 command）
-        ├── src/               #   lib.rs + main.rs（~10 行）
+    └── src-tauri/             # Tauri 2 工程（Rust 侧仅导航与专用导出 command）
+        ├── src/               #   lib.rs + main.rs
         ├── tauri.conf.json    #   窗口/打包配置；frontendDist 指向 ../ui
         └── icons/             #   各平台图标（由 libry/static/icon.png 生成）
 ```
 
 设计要点：
 
-- **无 IPC**：壳不定义任何 Tauri command，远程页面默认无 IPC 权限，与浏览器访问同权。
+- **仅一个窄 IPC**：壳只定义 `export_html`，用于正文单文件 HTML 导出。远程页面经 capability 只能调用这个自定义命令；官方 dialog/fs 插件的前端命令均不授权。桌面端使用系统「另存为」；Android 使用 SAF `ACTION_CREATE_DOCUMENT` + `content://` URI 截断写入，无需存储权限，也不保留目录授权。
 - **连接策略**：连接过的地址存于壳的 localStorage（`libry-server`）。启动显示锁定的
   「连接中」界面并后台探测（icon.png，4s 超时）：可达就**立即自动连接**（在线=远端
   network-first 最新网页）；不可达进**离线门户**——绝不裸跳（跳转会落到 WebView 系统错误页），
@@ -38,7 +38,7 @@ clients/
 - **外部链接**：Rust 侧导航插件只让本库主机与壳自带页面留在 WebView 内；其余
   http(s)/mailto/tel 链接经系统默认 handler（Android 为系统浏览器）打开并取消 WebView
   导航。当前 URL 由 `on_page_load` 缓存（不能在 `shouldOverrideUrlLoading` 的主线程里
-  同步取 URL，会死锁）；不新增 IPC 权限。整页导航（含站内链接）都经过这条路由。
+  同步取 URL，会死锁）；该导航路由不开放额外 IPC 权限。整页导航（含站内链接）都经过这条路由。
 - **Android 返回键**：默认行为需在真机验证（期望 WebView 内先回退历史、栈底才退出）；
   若与期望不符，在 `src-tauri/gen/android` 的 Activity 中最小化定制。
 - **IME 纪律**（源自 Coby 项目踩坑，详见 `docs/frontend-style.md`）：壳内文本输入
@@ -49,7 +49,7 @@ clients/
 
 | 平台 | 前提 |
 |---|---|
-| 通用 | Rust（stable）+ `cargo install tauri-cli --version "^2" --locked` |
+| 通用 | Rust 1.94+（stable）+ `cargo install tauri-cli --version "^2" --locked` |
 | macOS | Xcode Command Line Tools |
 | Windows | MSVC Build Tools + WebView2（Win10/11 自带） |
 | Android | Android SDK + NDK（`NDK_HOME` 指向 NDK 目录）+ JDK 17 |

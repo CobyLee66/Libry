@@ -31,6 +31,13 @@ libry/
 
 **链接解析**是全系统的地基：`[[X]]` 按归一化键（NFKC + 小写 + 去非字母数字，保留 CJK）匹配文件名 stem 或页面 H1，双注册、先注册者优先（wiki 页优先于顶层归档）。因此 `[[Vibe Coding]]` 能命中 `vibe-coding.md`。`tools/lint/` 与渲染器共用同一规则——lint 报的就是用户点击时真实发生的。
 
+## 正文渲染与 HTML 导出
+
+服务端 `render.py` 负责 Markdown、wikilink、`pymdownx.arithmatex` 通用公式标记与 nh3 白名单消毒；
+在线与离线正文都消费这份 HTML。前端 `export.js` 仅在正文含公式时加载自托管 MathJax，阅读页与导出
+共用排版结果。导出在正文 DOM 副本上解除站内文章链接、内嵌图片并固化 SVG 公式，产出无脚本的单一
+HTML 文件；客户端壳的 `export_html` 是唯一自定义 IPC，只负责系统保存框与所选文件写入。
+
 ## 关联图（可选组件）
 
 `pip install 'libry[graph]'` 后 `libry graph` 用 fastembed 本地算 embedding（BAAI/bge-small-zh-v1.5），与 wikilink/tag/source 结构信号加权合成 0~1 相关性，输出每文档 top-10 相关页与全图边表。graph.json 是派生数据：不入 git，构建后可经 SSH 直传对端；未安装或构建失败时 Web 端自动隐藏图功能（优雅降级）。
