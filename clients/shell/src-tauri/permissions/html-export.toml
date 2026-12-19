@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-html-export"
+description = "Allow exporting the current article as a user-saved HTML file"
+commands.allow = ["export_html"]

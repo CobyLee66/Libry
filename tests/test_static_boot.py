@@ -60,3 +60,14 @@ def test_caddy_compresses_large_static_assets():
 def test_math_renderer_is_precached_for_offline_documents():
     sw = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
     assert "refs.add('/vendor/mathjax-tex-svg.js')" in sw
+
+
+def test_mobile_doc_actions_keep_screen_margins():
+    css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    match = re.search(r"\.doc-page \.topbar-actions\s*\{([^}]*)\}", css)
+    assert match
+    declarations = match.group(1)
+    assert re.search(r"\bleft:\s*0(?:px)?\b", declarations)
+    assert re.search(r"\bright:\s*0(?:px)?\b", declarations)
+    assert re.search(r"\bwidth:\s*auto\b", declarations)
+    assert re.search(r"\bpadding:\s*8px\s+10px\b", declarations)

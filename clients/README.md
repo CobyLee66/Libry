@@ -24,7 +24,7 @@ clients/
 
 设计要点：
 
-- **仅一个窄 IPC**：壳只定义 `export_html`，用于正文单文件 HTML 导出。远程页面经 capability 只能调用这个自定义命令；官方 dialog/fs 插件的前端命令均不授权。桌面端使用系统「另存为」；Android 使用 SAF `ACTION_CREATE_DOCUMENT` + `content://` URI 截断写入，无需存储权限，也不保留目录授权。
+- **仅一个窄 IPC**：壳只定义 `export_html`，用于正文单文件 HTML 导出。命令经 `AppManifest` 声明，远程 capability 只引用 `allow-html-export`；官方 dialog/fs 插件的前端命令均不授权。桌面端使用系统「另存为」；Android 使用 SAF `ACTION_CREATE_DOCUMENT` + `content://` URI 截断写入，无需存储权限，也不保留目录授权。
 - **连接策略**：连接过的地址存于壳的 localStorage（`libry-server`）。启动显示锁定的
   「连接中」界面并后台探测（icon.png，4s 超时）：可达就**立即自动连接**（在线=远端
   network-first 最新网页）；不可达进**离线门户**——绝不裸跳（跳转会落到 WebView 系统错误页），

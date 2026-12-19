@@ -139,15 +139,13 @@ async fn export_html<R: Runtime>(
     file_name: String,
     html: String,
 ) -> Result<bool, String> {
-    let mut dialog = window
+    let dialog = window
         .dialog()
         .file()
         .add_filter("HTML", &["html"])
         .set_file_name(safe_export_file_name(&file_name));
     #[cfg(desktop)]
-    {
-        dialog = dialog.set_parent(&window);
-    }
+    let dialog = dialog.set_parent(&window);
     let Some(path) = dialog.blocking_save_file() else {
         return Ok(false);
     };
