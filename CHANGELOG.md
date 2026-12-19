@@ -12,6 +12,8 @@ Each entry is bilingual: English first, 中文随行。
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Changed
 
 - Filter-panel actions now use the same solid blue, white-text buttons as settings cards, and the bulk-read label no longer includes a result count.
@@ -41,6 +43,10 @@ Each entry is bilingual: English first, 中文随行。
 
 ### Fixed
 
+- Bare URLs written directly in document bodies are now rendered as clickable links (including URLs inside tables and lists, with Chinese punctuation kept outside the link); Markdown links, wikilinks and the `raw/` downgrade behaviour are unchanged.
+  正文中直接写出的网址现在会渲染为可点击链接（表格、列表里的也包含；中文标点不会并入链接）；原有 Markdown 链接、wikilink 与 raw/ 降级行为不变。
+- In the client shell, links that do not belong to the current library now open in the system's default browser instead of being loaded inside the app's WebView (Bilibili links previously reached an error page there after a moment). Same-site navigation, the shell's connect page and the return from settings to the shell page still stay in the WebView; remote pages gain no Tauri IPC access. Shell version bumped to 0.3.2.
+  客户端壳内，不属于当前书库的链接现在交给系统默认浏览器打开，不再在 App 的 WebView 里加载（B 站链接此前会在短暂跳转后落到错误页）；同站点导航、壳连接页及设置页返回壳页仍在 WebView 内完成，远程页面依然没有 Tauri IPC 权限。壳版本升至 0.3.2。
 - The web app no longer flashes raw Vue placeholders and every conditional dialog before mounting. Bootstrap language detection and Service Worker registration now use external scripts, so the deployment CSP no longer blocks offline registration.
   修复 Web 应用挂载前短暂裸露 Vue 原始占位符及全部条件弹窗的问题；首帧语言检测与 Service Worker 注册改用外置脚本，部署 CSP 不再阻止离线功能注册。
 - "Clear offline data" could silently do nothing: when an IndexedDB version upgrade was blocked by another page context (e.g. an outdated Service Worker holding the old database), every local-library operation hung without any error, so the confirm dialog closed and nothing changed; `navigator.serviceWorker.ready` also pends forever in SW-less environments (local mode), stalling the same flow. Database opens now time out with a visible error and yield to version upgrades, the SW-ready wait is bounded, confirmation callbacks surface failures as a toast, and the clear itself refreshes the page immediately (cache/mirror cleanup continues in the background). Storage is now genuinely reclaimed: when no other account has data and no writes are pending, the whole local database is deleted and recreated instead of leaving deleted rows in the file (which kept the usage figure high). The offline manager additionally shows an always-accurate "document data" size next to the (lazily recycled) browser quota estimate.
@@ -195,7 +201,8 @@ First public release.
 - Neutral systemd / launchd / crontab / Caddy templates.
   systemd / launchd / crontab / Caddy 中性模板。
 
-[Unreleased]: https://github.com/CobyLee66/Libry/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/CobyLee66/Libry/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/CobyLee66/Libry/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CobyLee66/Libry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/CobyLee66/Libry/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/CobyLee66/Libry/compare/v0.1.0...v0.2.0

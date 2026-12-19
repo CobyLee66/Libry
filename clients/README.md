@@ -35,6 +35,10 @@ clients/
   `?_libryHome=<壳首页>`，Web 层存下后供设置页「断开连接并更换服务器」（仅壳内可见）跳回壳页；
   跳回时带 `?_libryDisconnected=1`，壳保留地址记忆（`libry-server-noauto` 置位）但之后启动
   不再自动连接，直到用户再次主动连接。
+- **外部链接**：Rust 侧导航插件只让本库主机与壳自带页面留在 WebView 内；其余
+  http(s)/mailto/tel 链接经系统默认 handler（Android 为系统浏览器）打开并取消 WebView
+  导航。当前 URL 由 `on_page_load` 缓存（不能在 `shouldOverrideUrlLoading` 的主线程里
+  同步取 URL，会死锁）；不新增 IPC 权限。整页导航（含站内链接）都经过这条路由。
 - **Android 返回键**：默认行为需在真机验证（期望 WebView 内先回退历史、栈底才退出）；
   若与期望不符，在 `src-tauri/gen/android` 的 Activity 中最小化定制。
 - **IME 纪律**（源自 Coby 项目踩坑，详见 `docs/frontend-style.md`）：壳内文本输入

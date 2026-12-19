@@ -35,3 +35,28 @@ def test_wikilink_still_converted_after_lookbehind_fix(tmp_path):
     html = render_document(md, link_map, tmp_path, {"wiki/sources/foo.md"})
     assert 'href="#/doc/wiki/sources/foo.md"' in html  # quote() 默认保留斜杠（现有行为）
     assert 'href="https://example.com"' in html
+
+
+def test_bare_url_is_autolinked(tmp_path):
+    """正文里裸写的网址必须渲染成可点击的链接（含 query、fragment 与中文标点边界）。"""
+    md = _make_doc(
+        tmp_path,
+        "# 标题\n\n"
+        "入口：https://www.douban.com/group/29070/ （小组）\n\n"
+        "视频：https://www.bilibili.com/video/BV1dThvzWEXU#reply274765948256\n\n"
+        "带参数：https://example.com/a?x=1&y=2。\n",
+    )
+    html = render_document(md, {}, tmp_path, set())
+    assert 'href="https://www.douban.com/group/29070/"' in html
+    assert 'href="https://www.bilibili.com/video/BV1dThvzWEXU#reply274765948256"' in html
+    assert 'href="https://example.com/a?x=1&amp;y=2"' in html
+    # 中文标点不能被吸进链接
+    assert "</a>。</p>" in html
+
+
+def test_bare_url_in_inline_code_is_not_autolinked(tmp_path):
+    """行内代码里的网址是示例文本，不应变成链接。"""
+    md = _make_doc(tmp_path, "# 标题\n\n`https://example.com/code`\n")
+    html = render_document(md, {}, tmp_path, set())
+    assert '<a ' not in html
+    assert "<code>https://example.com/code</code>" in html
